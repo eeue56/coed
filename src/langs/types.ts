@@ -26,9 +26,14 @@ export type FilterRule<value> = {
     replacer?: (value: value) => value;
 };
 
-export type FilterResult<value> = {
+export type FilterError<value> = {
+    context: value;
+    message: string;
+};
+
+export type FilterResult<value, context> = {
     value: value;
-    errors: string[];
+    errors: FilterError<context>[];
 };
 
 export type DiffEntry<node> = {
@@ -67,7 +72,10 @@ export type Language<tree, node> = {
     /**
      * filter a tree based on provided rules
      */
-    filter: (filterRules: FilterRule<node>[], tree: tree) => FilterResult<tree>;
+    filter: (
+        filterRules: FilterRule<node>[],
+        tree: tree,
+    ) => FilterResult<tree, node>;
 
     /**
      * generate a string from the tree

@@ -1,6 +1,10 @@
 import { returnReplacerOrEmptyList } from "../helpers.ts";
-import { type FilterResult, type FilterRule } from "../types.ts";
-import type { CssBlock, Declaration } from "./types.ts";
+import {
+    type FilterError,
+    type FilterResult,
+    type FilterRule,
+} from "../types.ts";
+import type { CssBlock, CssNode, Declaration } from "./types.ts";
 
 /**
  * filters a tree, removing any nodes that don't match. Replaces nodes which don't match with rules
@@ -10,7 +14,7 @@ import type { CssBlock, Declaration } from "./types.ts";
 function filterCssBlock(
     filterRules: FilterRule<CssBlock>[],
     tree: CssBlock,
-): FilterResult<CssBlock[]> {
+): FilterResult<CssBlock[], CssBlock> {
     for (const rule of filterRules) {
         if (rule.shouldKeep(tree)) {
             continue;
@@ -25,7 +29,7 @@ function filterCssBlock(
     }
 
     const values: CssBlock[] = [];
-    const errors: string[] = [];
+    const errors: FilterError<CssBlock>[] = [];
 
     for (const child of tree.body) {
         const result = filterCssBlock(filterRules, child);
@@ -51,7 +55,7 @@ function filterCssBlock(
 function shouldKeepDeclaration(
     rule: Declaration,
     filterRules: FilterRule<Declaration>[],
-): FilterResult<Declaration[]> {
+): FilterResult<Declaration[], CssNode> {
     for (const filterRule of filterRules) {
         if (filterRule.shouldKeep(rule)) {
             continue;
@@ -62,7 +66,7 @@ function shouldKeepDeclaration(
 
     switch (rule.kind) {
         case "Nested": {
-            const errors: string[] = [];
+            const errors: FilterError<CssNode>[] = [];
             const values: Declaration[] = [];
 
             for (const declaration of rule.declarations) {
@@ -92,11 +96,11 @@ function shouldKeepDeclaration(
 function filterCssDeclarationsInCssBlock(
     filterRules: FilterRule<Declaration>[],
     tree: CssBlock,
-): FilterResult<CssBlock> {
+): FilterResult<CssBlock, CssNode> {
     switch (tree.kind) {
         case "Regular": {
             const body: Declaration[] = [];
-            const errors: string[] = [];
+            const errors: FilterError<CssNode>[] = [];
 
             for (const rule of tree.body) {
                 const result = shouldKeepDeclaration(rule, filterRules);
@@ -131,9 +135,9 @@ function filterCssDeclarationsInCssBlock(
 export function filterCssDeclarations(
     filterRules: FilterRule<Declaration>[],
     tree: CssBlock[],
-): FilterResult<CssBlock[]> {
+): FilterResult<CssBlock[], CssNode> {
     const results: CssBlock[] = [];
-    const errors: string[] = [];
+    const errors: FilterError<CssNode>[] = [];
 
     for (const block of tree) {
         const result = filterCssDeclarationsInCssBlock(filterRules, block);
@@ -148,9 +152,9 @@ export function filterCssDeclarations(
 export function filter(
     filterRules: FilterRule<CssBlock>[],
     tree: CssBlock[],
-): FilterResult<CssBlock[]> {
+): FilterResult<CssBlock[], CssBlock> {
     const results: CssBlock[] = [];
-    const errors: string[] = [];
+    const errors: FilterError<CssBlock>[] = [];
 
     for (const block of tree) {
         const result = filterCssBlock(filterRules, block);

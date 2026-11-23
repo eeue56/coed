@@ -1,6 +1,6 @@
 import { deepStrictEqual } from "assert";
 import { css } from "../../../langs/css/index.ts";
-import type { CssBlock } from "../../../langs/css/types.ts";
+import type { CssBlock, CssNode } from "../../../langs/css/types.ts";
 import type { FilterResult } from "../../../langs/types.ts";
 
 export function testTagFiltering() {
@@ -15,7 +15,7 @@ export function testTagFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssNode> = {
         value: [
             {
                 kind: "Regular",
@@ -27,23 +27,33 @@ export function testTagFiltering() {
                 ],
             },
         ],
-        errors: ["Filtering out width properties"],
-    };
-
-    const actualBlocks: FilterResult<CssBlock[]> = css.filterDeclarations(
-        [
+        errors: [
             {
-                shouldKeep: (leaf) => {
-                    if (leaf.kind === "Property" && leaf.name === "width") {
-                        return false;
-                    }
-                    return true;
+                context: {
+                    kind: "Property",
+                    name: "width",
+                    value: "20px",
                 },
-                reason: "Filtering out width properties",
+                message: "Filtering out width properties",
             },
         ],
-        [input],
-    );
+    };
+
+    const actualBlocks: FilterResult<CssBlock[], CssNode> =
+        css.filterDeclarations(
+            [
+                {
+                    shouldKeep: (leaf) => {
+                        if (leaf.kind === "Property" && leaf.name === "width") {
+                            return false;
+                        }
+                        return true;
+                    },
+                    reason: "Filtering out width properties",
+                },
+            ],
+            [input],
+        );
 
     deepStrictEqual(actualBlocks, output);
 }
@@ -88,24 +98,25 @@ export function testMediaFiltering() {
         ],
     };
 
-    const actualBlocks: FilterResult<CssBlock[]> = css.filterDeclarations(
-        [
-            {
-                shouldKeep: (leaf) => {
-                    if (leaf.kind === "Property") {
-                        if (leaf.name !== "width") {
-                            return false;
+    const actualBlocks: FilterResult<CssBlock[], CssNode> =
+        css.filterDeclarations(
+            [
+                {
+                    shouldKeep: (leaf) => {
+                        if (leaf.kind === "Property") {
+                            if (leaf.name !== "width") {
+                                return false;
+                            }
                         }
-                    }
-                    return true;
+                        return true;
+                    },
+                    reason: "Filtering out non-width properties",
                 },
-                reason: "Filtering out non-width properties",
-            },
-        ],
-        [input],
-    );
+            ],
+            [input],
+        );
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssNode> = {
         value: [
             {
                 kind: "MediaQuery",
@@ -140,9 +151,30 @@ export function testMediaFiltering() {
             },
         ],
         errors: [
-            "Filtering out non-width properties",
-            "Filtering out non-width properties",
-            "Filtering out non-width properties",
+            {
+                context: {
+                    kind: "Property",
+                    name: "border-color",
+                    value: "red",
+                },
+                message: "Filtering out non-width properties",
+            },
+            {
+                context: {
+                    kind: "Property",
+                    name: "padding",
+                    value: "1rem",
+                },
+                message: "Filtering out non-width properties",
+            },
+            {
+                context: {
+                    kind: "Property",
+                    name: "height",
+                    value: "20vh",
+                },
+                message: "Filtering out non-width properties",
+            },
         ],
     };
 
@@ -174,7 +206,7 @@ export function testTagFilteringNested() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssNode> = {
         value: [
             {
                 kind: "Regular",
@@ -198,23 +230,33 @@ export function testTagFilteringNested() {
                 ],
             },
         ],
-        errors: ["Filtering out width properties"],
-    };
-
-    const actualBlocks: FilterResult<CssBlock[]> = css.filterDeclarations(
-        [
+        errors: [
             {
-                shouldKeep: (leaf) => {
-                    if (leaf.kind === "Property" && leaf.name === "width") {
-                        return false;
-                    }
-                    return true;
+                context: {
+                    kind: "Property",
+                    name: "width",
+                    value: "20px",
                 },
-                reason: "Filtering out width properties",
+                message: "Filtering out width properties",
             },
         ],
-        [input],
-    );
+    };
+
+    const actualBlocks: FilterResult<CssBlock[], CssNode> =
+        css.filterDeclarations(
+            [
+                {
+                    shouldKeep: (leaf) => {
+                        if (leaf.kind === "Property" && leaf.name === "width") {
+                            return false;
+                        }
+                        return true;
+                    },
+                    reason: "Filtering out width properties",
+                },
+            ],
+            [input],
+        );
 
     deepStrictEqual(actualBlocks, output);
 }

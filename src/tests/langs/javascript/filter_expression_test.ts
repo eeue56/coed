@@ -4,10 +4,11 @@ import {
     getRootObjectName,
 } from "../../../langs/javascript/filter.ts";
 import { parseExpression } from "../../../langs/javascript/parser/tsConverter.ts";
-import type {
-    Expression,
-    JsNode,
-    NumberExpression,
+import {
+    isExpression,
+    type Expression,
+    type JsNode,
+    type NumberExpression,
 } from "../../../langs/javascript/types.ts";
 import type { FilterRule, Result } from "../../../langs/types.ts";
 
@@ -116,7 +117,9 @@ function filterExpression(
     filterRules: FilterRule<JsNode>[],
 ): Expression | null {
     const result = filterExpressionWithResults(expression, filterRules);
-    return result.value[0] ?? null;
+    const first = result.value[0];
+    // isExpression returns false for undefined when the result is empty
+    return isExpression(first) ? first : null;
 }
 
 export function testFilterExpressionReturnsNullWhenRootFailsPredicate() {

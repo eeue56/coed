@@ -46,7 +46,7 @@ export function testFilterNodes() {
         tree,
     );
 
-    const expected: FilterResult<HtmlNode<unknown>> = {
+    const expected: FilterResult<HtmlNode<unknown>, HtmlNode<unknown>> = {
         value: coed.node(
             "div",
             [],
@@ -61,7 +61,17 @@ export function testFilterNodes() {
                 text(""),
             ],
         ),
-        errors: ["Remove nodes with class 'remove'"],
+        errors: [
+            {
+                context: coed.node(
+                    "div",
+                    [],
+                    [coed.class_("remove")],
+                    [coed.text("world")],
+                ),
+                message: "Remove nodes with class 'remove'",
+            },
+        ],
     };
 
     assert.deepStrictEqual(filtered, expected);
@@ -115,7 +125,7 @@ export function testFilterNodesWithMultipleFilters() {
         tree,
     );
 
-    const expected: FilterResult<HtmlNode<unknown>> = {
+    const expected: FilterResult<HtmlNode<unknown>, HtmlNode<unknown>> = {
         value: coed.node(
             "div",
             [],
@@ -132,8 +142,19 @@ export function testFilterNodesWithMultipleFilters() {
             ],
         ),
         errors: [
-            "Remove nodes with class 'remove'",
-            "Remove nodes with text 'remove me too'",
+            {
+                context: coed.node(
+                    "div",
+                    [],
+                    [coed.class_("remove")],
+                    [coed.text("world")],
+                ),
+                message: "Remove nodes with class 'remove'",
+            },
+            {
+                context: coed.text("remove me too"),
+                message: "Remove nodes with text 'remove me too'",
+            },
         ],
     };
 
@@ -166,7 +187,7 @@ export function testFilterNodesRemoveScriptTag() {
         tree,
     );
 
-    const expected: FilterResult<HtmlNode<unknown>> = {
+    const expected: FilterResult<HtmlNode<unknown>, HtmlNode<unknown>> = {
         value: coed.node(
             "div",
             [],
@@ -181,7 +202,17 @@ export function testFilterNodesRemoveScriptTag() {
                 ),
             ],
         ),
-        errors: ["Remove script tags"],
+        errors: [
+            {
+                context: coed.node(
+                    "script",
+                    [],
+                    [],
+                    [coed.text("alert('hello world');")],
+                ),
+                message: "Remove script tags",
+            },
+        ],
     };
 
     assert.deepStrictEqual(filtered, expected);
@@ -227,8 +258,8 @@ export function testFilterAttributes() {
     );
 
     assert.deepStrictEqual(filtered.errors, [
-        "Remove unwanted attributes",
-        "Remove unwanted attributes",
+        { context: tree, message: "Remove unwanted attributes" },
+        { context: tree, message: "Remove unwanted attributes" },
     ]);
 
     assert.deepStrictEqual(
@@ -288,8 +319,8 @@ export function testFilterAttributesWithMultipleFilters() {
     );
 
     assert.deepStrictEqual(filtered.errors, [
-        "Remove unwanted class attributes",
-        "Remove unwanted data attributes",
+        { context: tree, message: "Remove unwanted class attributes" },
+        { context: tree, message: "Remove unwanted data attributes" },
     ]);
 
     assert.deepStrictEqual(
@@ -374,7 +405,9 @@ export function testFilterEvents() {
         1,
     );
 
-    assert.deepStrictEqual(filtered.errors, ["Remove unwanted events"]);
+    assert.deepStrictEqual(filtered.errors, [
+        { context: tree, message: "Remove unwanted events" },
+    ]);
 }
 
 export function testFilterEventsWithMultipleFilters() {
@@ -426,8 +459,8 @@ export function testFilterEventsWithMultipleFilters() {
     );
 
     assert.deepStrictEqual(filtered.errors, [
-        "Remove mousemove events",
-        "Remove mousedown events",
+        { context: tree, message: "Remove mousemove events" },
+        { context: tree, message: "Remove mousedown events" },
     ]);
 }
 
@@ -472,5 +505,7 @@ export function testFilterEventsWithMultipleListeners() {
         2,
     );
 
-    assert.deepStrictEqual(filtered.errors, ["Remove unwanted events"]);
+    assert.deepStrictEqual(filtered.errors, [
+        { context: tree, message: "Remove unwanted events" },
+    ]);
 }

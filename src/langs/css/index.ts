@@ -4,7 +4,7 @@ import { diff } from "./diff.ts";
 import { filter, filterCssDeclarations } from "./filter.ts";
 import { generate } from "./generate.ts";
 import { parseCssBlocks } from "./parse.ts";
-import type { CssBlock, Declaration } from "./types.ts";
+import type { CssBlock, CssNode, Declaration } from "./types.ts";
 import { viewDiff } from "./viewDiff.ts";
 
 export * from "./filter.ts";
@@ -15,7 +15,7 @@ type RuleFilter = {
     filterDeclarations: (
         filterRules: FilterRule<Declaration>[],
         tree: CssBlock[],
-    ) => FilterResult<CssBlock[]>;
+    ) => FilterResult<CssBlock[], CssNode>;
 };
 
 export type CssLanguage = Language<CssBlock[], CssBlock> & RuleFilter;

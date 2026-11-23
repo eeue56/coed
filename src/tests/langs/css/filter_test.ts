@@ -15,12 +15,12 @@ export function testTagFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out h1 tags"],
+        errors: [{ context: input, message: "Filtering out h1 tags" }],
     };
 
-    const actualBlocks: FilterResult<CssBlock[]> = css.filter(
+    const actualBlocks: FilterResult<CssBlock[], CssBlock> = css.filter(
         [
             {
                 shouldKeep: (leaf) => {
@@ -54,9 +54,9 @@ export function testClassFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out hello class"],
+        errors: [{ context: input, message: "Filtering out hello class" }],
     };
 
     const actualBlocks = css.filter(
@@ -93,9 +93,9 @@ export function testIdFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out hello id"],
+        errors: [{ context: input, message: "Filtering out hello id" }],
     };
 
     const actualBlocks = css.filter(
@@ -132,9 +132,9 @@ export function testAllFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out all selectors"],
+        errors: [{ context: input, message: "Filtering out all selectors" }],
     };
 
     const actualBlocks = css.filter(
@@ -178,9 +178,11 @@ export function testChildFilteringEntireTree() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out all regular blocks"],
+        errors: [
+            { context: input, message: "Filtering out all regular blocks" },
+        ],
     };
 
     const actualBlocks = css.filter(
@@ -220,9 +222,11 @@ export function testSiblingFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out all regular blocks"],
+        errors: [
+            { context: input, message: "Filtering out all regular blocks" },
+        ],
     };
 
     const actualBlocks = css.filter(
@@ -259,9 +263,11 @@ export function testPsuedoFiltering() {
         ],
     };
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out hover psuedo selectors"],
+        errors: [
+            { context: input, message: "Filtering out hover psuedo selectors" },
+        ],
     };
 
     const actualBlocks = css.filter(
@@ -325,9 +331,11 @@ export function testPsuedoElementFiltering() {
         [input],
     );
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out before psuedo elements"],
+        errors: [
+            { context: input, message: "Filtering out before psuedo elements" },
+        ],
     };
 
     deepStrictEqual(actualBlocks, output);
@@ -378,52 +386,54 @@ export function testMultipleFiltering() {
         [input],
     );
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out multiple selectors"],
+        errors: [
+            { context: input, message: "Filtering out multiple selectors" },
+        ],
     };
 
     deepStrictEqual(actualBlocks, output);
 }
 
 export function testMediaFiltering() {
+    const innerBlock: CssBlock = {
+        kind: "Regular",
+        selector: {
+            kind: "Multiple",
+            selectors: [
+                { kind: "Class", class: "hello" },
+                {
+                    kind: "Psuedo",
+                    psuedo: "hover",
+                    selector: { kind: "Tag", tag: "h1" },
+                },
+                {
+                    kind: "Child",
+                    parent: { kind: "Id", id: "world" },
+                    child: { kind: "Tag", tag: "div" },
+                },
+            ],
+        },
+        body: [
+            {
+                kind: "Property",
+                name: "border-color",
+                value: "red",
+            },
+            { kind: "Property", name: "width", value: "20px" },
+            { kind: "Property", name: "padding", value: "1rem" },
+            { kind: "Property", name: "height", value: "20vh" },
+        ],
+    };
+
     const input: CssBlock = {
         kind: "MediaQuery",
         selector: {
             kind: "Media",
             query: "(min-width: 1100px)",
         },
-        body: [
-            {
-                kind: "Regular",
-                selector: {
-                    kind: "Multiple",
-                    selectors: [
-                        { kind: "Class", class: "hello" },
-                        {
-                            kind: "Psuedo",
-                            psuedo: "hover",
-                            selector: { kind: "Tag", tag: "h1" },
-                        },
-                        {
-                            kind: "Child",
-                            parent: { kind: "Id", id: "world" },
-                            child: { kind: "Tag", tag: "div" },
-                        },
-                    ],
-                },
-                body: [
-                    {
-                        kind: "Property",
-                        name: "border-color",
-                        value: "red",
-                    },
-                    { kind: "Property", name: "width", value: "20px" },
-                    { kind: "Property", name: "padding", value: "1rem" },
-                    { kind: "Property", name: "height", value: "20vh" },
-                ],
-            },
-        ],
+        body: [innerBlock],
     };
 
     const actualBlocks = css.filter(
@@ -444,7 +454,7 @@ export function testMediaFiltering() {
         [input],
     );
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [
             {
                 kind: "MediaQuery",
@@ -455,7 +465,12 @@ export function testMediaFiltering() {
                 body: [],
             },
         ],
-        errors: ["Filtering out multiple selectors"],
+        errors: [
+            {
+                context: innerBlock,
+                message: "Filtering out multiple selectors",
+            },
+        ],
     };
 
     deepStrictEqual(actualBlocks, output);
@@ -516,9 +531,9 @@ export function testRootMediaQueryFiltering() {
         [input],
     );
 
-    const output: FilterResult<CssBlock[]> = {
+    const output: FilterResult<CssBlock[], CssBlock> = {
         value: [],
-        errors: ["Filtering out media query"],
+        errors: [{ context: input, message: "Filtering out media query" }],
     };
 
     deepStrictEqual(actualBlocks, output);

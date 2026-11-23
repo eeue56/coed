@@ -6,7 +6,11 @@ import {
     text,
 } from "../../coed.ts";
 import { returnReplacerOrEmptyList } from "../helpers.ts";
-import { type FilterResult, type FilterRule } from "../types.ts";
+import {
+    type FilterError,
+    type FilterResult,
+    type FilterRule,
+} from "../types.ts";
 
 /**
  * If a replacer exists, return that value
@@ -19,14 +23,17 @@ import { type FilterResult, type FilterRule } from "../types.ts";
 function returnReplacerOrEmptyText<a>(
     filterRule: FilterRule<HtmlNode<a>>,
     value: HtmlNode<a>,
-): FilterResult<HtmlNode<a>> {
+): FilterResult<HtmlNode<a>, HtmlNode<a>> {
     if (filterRule.replacer) {
         return {
             value: filterRule.replacer(value),
-            errors: [filterRule.reason],
+            errors: [{ context: value, message: filterRule.reason }],
         };
     }
-    return { value: text(""), errors: [filterRule.reason] };
+    return {
+        value: text(""),
+        errors: [{ context: value, message: filterRule.reason }],
+    };
 }
 
 type HtmlNodesWithAttributes<a> = Exclude<
@@ -48,7 +55,7 @@ function isStringAttributeWithClass(
 export function filter<a>(
     filterRules: FilterRule<HtmlNode<a>>[],
     tree: HtmlNode<a>,
-): FilterResult<HtmlNode<a>> {
+): FilterResult<HtmlNode<a>, HtmlNode<a>> {
     if (tree.kind === "text" || tree.kind === "html-string") {
         for (const rule of filterRules) {
             if (!rule.shouldKeep(tree)) {
@@ -97,7 +104,8 @@ function splitClassAttribute(
     attribute: StringAttributeWithClass,
 ): StringAttributeWithClass[] {
     return attribute.value
-        .split(/[\t\n\f\r ]+/).filter((className) => className.length > 0)
+        .split(/[\t\n\f\r ]+/)
+        .filter((className) => className.length > 0)
         .map((className: string) => ({ ...attribute, value: className }));
 }
 
@@ -120,9 +128,9 @@ function recombineClassAttributes(
 function filterClassAttributes(
     attributes: StringAttributeWithClass[],
     filterRules: FilterRule<Attribute>[],
-): FilterResult<Attribute[]> {
+): FilterResult<Attribute[], Attribute> {
     const filteredAttributes: Attribute[] = [];
-    const errors: string[] = [];
+    const errors: FilterError<Attribute>[] = [];
 
     for (const attr of attributes) {
         const result = filterAttribute(attr, filterRules);
@@ -162,7 +170,7 @@ function filterClassAttributes(
 function filterAttribute(
     attribute: Attribute,
     filterRules: FilterRule<Attribute>[],
-): FilterResult<Attribute[]> {
+): FilterResult<Attribute[], Attribute> {
     if (isStringAttributeWithClass(attribute)) {
         const splitAttributes = splitClassAttribute(attribute);
 
@@ -188,18 +196,23 @@ function filterAttribute(
 export function filterAttributes<a>(
     filterRules: FilterRule<Attribute>[],
     tree: HtmlNode<a>,
-): FilterResult<HtmlNode<a>> {
+): FilterResult<HtmlNode<a>, HtmlNode<a>> {
     if (tree.kind === "text" || tree.kind === "html-string") {
         return { value: tree, errors: [] };
     }
 
-    const errors: string[] = [];
+    const errors: FilterError<HtmlNode<a>>[] = [];
     const attributes: Attribute[] = [];
 
     for (const attribute of tree.attributes) {
         const result = filterAttribute(attribute, filterRules);
         attributes.push(...result.value);
-        errors.push(...result.errors);
+        errors.push(
+            ...result.errors.map((e) => ({
+                context: tree,
+                message: e.message,
+            })),
+        );
     }
 
     switch (tree.kind) {
@@ -235,13 +248,13 @@ export function filterAttributes<a>(
 export function filterEvents<a>(
     filterRules: FilterRule<Event<a>>[],
     tree: HtmlNode<a>,
-): FilterResult<HtmlNode<a>> {
+): FilterResult<HtmlNode<a>, HtmlNode<a>> {
     if (tree.kind === "text" || tree.kind === "html-string") {
         return { value: tree, errors: [] };
     }
 
     const events: Event<a>[] = [];
-    const errors: string[] = [];
+    const errors: FilterError<HtmlNode<a>>[] = [];
 
     /** todo: refactor this into separate function */
     for (const event of tree.events) {
@@ -255,7 +268,7 @@ export function filterEvents<a>(
             if (rule.replacer) {
                 events.push(rule.replacer(event));
             }
-            errors.push(rule.reason);
+            errors.push({ context: tree, message: rule.reason });
         }
 
         if (shouldKeep) {

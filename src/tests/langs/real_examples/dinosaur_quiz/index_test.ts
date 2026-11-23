@@ -466,120 +466,119 @@ export function testParseJs() {
 
     deepStrictEqual(parsedJs.kind, "Ok");
 
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node: JsNode) => {
+                    if (node.kind === "NameLookupExpression") {
+                        if (node.name.length === 1) {
+                            return false;
+                        }
+                    }
+
+                    if (node.kind === "ObjectPropertyExpression") {
+                        if (
+                            node.property.kind === "NameLookupExpression" &&
+                            node.property.name.length === 1
+                        ) {
+                            return false;
+                        }
+                    }
+
+                    if (node.kind === "ObjectExpression") {
+                        if (
+                            Object.keys(node.properties).some(
+                                (key) => key.length === 1,
+                            )
+                        ) {
+                            return false;
+                        }
+                    }
+
+                    if (node.kind === "ArrowFunctionExpression") {
+                        if (
+                            node.parameters.some((param) => param.length === 1)
+                        ) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                },
+                reason: "No one letter variable or property names unless it is an index",
+            },
+        ],
+        parsedJs.value,
+    );
+
     deepStrictEqual(
-        javascript.filter(
-            [
-                {
-                    shouldKeep: (node: JsNode) => {
-                        if (node.kind === "NameLookupExpression") {
-                            if (node.name.length === 1) {
-                                return false;
-                            }
-                        }
+        filtered.errors.map((error) => error.message),
+        [
+            "No one letter variable or property names unless it is an index",
+            "No one letter variable or property names unless it is an index",
+            "No one letter variable or property names unless it is an index",
+            "No one letter variable or property names unless it is an index",
+        ],
+    );
 
-                        if (node.kind === "ObjectPropertyExpression") {
-                            if (
-                                node.property.kind === "NameLookupExpression" &&
-                                node.property.name.length === 1
-                            ) {
-                                return false;
-                            }
-                        }
-
-                        if (node.kind === "ObjectExpression") {
-                            if (
-                                Object.keys(node.properties).some(
-                                    (key) => key.length === 1,
-                                )
-                            ) {
-                                return false;
-                            }
-                        }
-
-                        if (node.kind === "ArrowFunctionExpression") {
-                            if (
-                                node.parameters.some(
-                                    (param) => param.length === 1,
-                                )
-                            ) {
-                                return false;
-                            }
-                        }
-
-                        return true;
-                    },
-                    reason: "No one letter variable or property names unless it is an index",
-                },
-            ],
-            parsedJs.value,
-        ),
+    deepStrictEqual(filtered.value, [
         {
-            errors: [
-                "No one letter variable or property names unless it is an index",
-                "No one letter variable or property names unless it is an index",
-                "No one letter variable or property names unless it is an index",
-                "No one letter variable or property names unless it is an index",
-            ],
-            value: [
+            kind: "ConstStatement",
+            name: "questions",
+            value: {
+                kind: "ArrayExpression",
+                elements: [],
+            },
+        },
+        {
+            kind: "FunctionDeclaration",
+            name: "check",
+            isAsync: false,
+            parameters: [],
+            body: [
                 {
-                    kind: "ConstStatement",
-                    name: "questions",
+                    kind: "LetStatement",
+                    name: "score",
                     value: {
-                        kind: "ArrayExpression",
-                        elements: [],
+                        kind: "NumberExpression",
+                        value: 0,
                     },
                 },
                 {
-                    kind: "FunctionDeclaration",
-                    name: "check",
-                    isAsync: false,
-                    parameters: [],
-                    body: [
+                    kind: "LineTerminatedExpression",
+                    expressions: [],
+                },
+                {
+                    kind: "LineTerminatedExpression",
+                    expressions: [
                         {
-                            kind: "LetStatement",
-                            name: "score",
-                            value: {
-                                kind: "NumberExpression",
-                                value: 0,
-                            },
-                        },
-                        {
-                            kind: "LineTerminatedExpression",
-                            expressions: [],
-                        },
-                        {
-                            kind: "LineTerminatedExpression",
-                            expressions: [
-                                {
-                                    kind: "AssignmentExpression",
-                                    target: {
-                                        kind: "ObjectPropertyExpression",
-                                        object: {
-                                            kind: "NameLookupExpression",
-                                            name: "result",
-                                        },
-                                        property: {
-                                            kind: "NameLookupExpression",
-                                            name: "textContent",
-                                        },
-                                    },
-                                    value: {
-                                        kind: "StringLiteralExpression",
-                                        values: [
-                                            {
-                                                kind: "StringExpression",
-                                                value: "${score} / ${questions.length} correct",
-                                            },
-                                        ],
-                                    },
+                            kind: "AssignmentExpression",
+                            target: {
+                                kind: "ObjectPropertyExpression",
+                                object: {
+                                    kind: "NameLookupExpression",
+                                    name: "result",
                                 },
-                            ],
+                                property: {
+                                    kind: "NameLookupExpression",
+                                    name: "textContent",
+                                },
+                            },
+                            value: {
+                                kind: "StringLiteralExpression",
+                                values: [
+                                    {
+                                        kind: "StringExpression",
+                                        value: "${score} / ${questions.length} correct",
+                                    },
+                                ],
+                            },
                         },
                     ],
                 },
-            ] as Program,
+            ],
         },
-    );
+    ] as Program);
 
     const generated = javascript.generate(parsedJs.value);
 

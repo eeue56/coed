@@ -21,12 +21,15 @@ export function escapeHtml(value: string): string {
 export function returnReplacerOrEmptyList<a>(
     filterRule: FilterRule<a>,
     value: a,
-): FilterResult<a[]> {
+): FilterResult<a[], a> {
     if (filterRule.replacer) {
         return {
             value: [filterRule.replacer(value)],
-            errors: [filterRule.reason],
+            errors: [{ context: value, message: filterRule.reason }],
         };
     }
-    return { value: [], errors: [filterRule.reason] };
+    return {
+        value: [],
+        errors: [{ context: value, message: filterRule.reason }],
+    };
 }

@@ -15,12 +15,12 @@ type AttributeAndEventFilters<a> = {
     filterEvents: (
         filterRules: FilterRule<Event<a>>[],
         tree: HtmlNode<a>,
-    ) => FilterResult<HtmlNode<a>>;
+    ) => FilterResult<HtmlNode<a>, HtmlNode<a>>;
 
     filterAttributes: (
         filterRules: FilterRule<Attribute>[],
         tree: HtmlNode<a>,
-    ) => FilterResult<HtmlNode<a>>;
+    ) => FilterResult<HtmlNode<a>, HtmlNode<a>>;
 };
 
 /**

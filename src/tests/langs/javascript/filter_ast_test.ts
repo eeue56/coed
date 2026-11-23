@@ -1,9 +1,10 @@
 import * as assert from "assert";
 import { filterAsts as filterAstsWithResults } from "../../../langs/javascript/filter.ts";
-import type {
-    Ast,
-    Expression,
-    JsNode,
+import {
+    isAst,
+    type Ast,
+    type Expression,
+    type JsNode,
 } from "../../../langs/javascript/types.ts";
 import type { FilterRule } from "../../../langs/types.ts";
 
@@ -84,7 +85,7 @@ const removeNameLookups: FilterRule<JsNode> = {
 };
 
 function filterAsts(ast: Ast[], filterRules: FilterRule<JsNode>[]): Ast[] {
-    return filterAstsWithResults(ast, filterRules).value;
+    return filterAstsWithResults(ast, filterRules).value.filter(isAst);
 }
 
 export function testFilterAstsRemovesTopLevelNodes() {
