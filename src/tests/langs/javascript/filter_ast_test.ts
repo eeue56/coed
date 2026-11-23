@@ -441,6 +441,27 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
     assert.deepStrictEqual(filterAsts(input, [keepAllNodes]), expected);
 }
 
+export function testFilterAstsKeepsClassWithoutSuperClass() {
+    const input: Ast[] = [
+        {
+            kind: "ClassDeclaration",
+            name: "Counter",
+            superClass: null,
+            body: [
+                {
+                    kind: "FunctionDeclaration",
+                    name: "increment",
+                    isAsync: false,
+                    parameters: [],
+                    body: [{ kind: "ReturnStatement", value: one }],
+                },
+            ],
+        },
+    ];
+
+    assert.deepStrictEqual(filterAsts(input, [keepAllNodes]), input);
+}
+
 export function testFilterReturnWithValue() {
     const input: Ast[] = [
         {

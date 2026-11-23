@@ -184,15 +184,19 @@ function filterAst(
                 return { value: [], errors };
             }
 
-            if (!isExpression(superClass.value[0])) {
-                return { value: [], errors };
+            let filteredSuperClass: Expression | null = null;
+            if (ast.superClass) {
+                if (!isExpression(superClass.value[0])) {
+                    return { value: [], errors };
+                }
+                filteredSuperClass = superClass.value[0];
             }
 
             return {
                 value: [
                     {
                         ...ast,
-                        superClass: ast.superClass ? superClass.value[0] : null,
+                        superClass: filteredSuperClass,
                         body: body.value,
                     },
                 ],
