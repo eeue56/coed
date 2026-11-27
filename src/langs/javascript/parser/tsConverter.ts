@@ -46,6 +46,36 @@ function withLoop(ctx: Ctx): Ctx {
     return { ...ctx, insideForLoop: true };
 }
 
+function withJsDoc<ast extends Ast>(value: ast, node: ts.Node, ctx: Ctx): ast {
+    const text = ctx.sourceFile.text;
+    const ranges = (ts.getLeadingCommentRanges(text, node.pos) ?? []).filter(
+        ({ pos, end }) => {
+            return (
+                text.startsWith("/**", pos) && text.slice(pos, end) !== "/**/"
+            );
+        },
+    );
+
+    if (ranges.length === 0) return value;
+
+    const jsDoc = ranges.map(({ pos, end }) => {
+        const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+        const prefix = text.slice(lineStart, pos);
+        const indentation = /^\s*$/.test(prefix) ? prefix : "";
+
+        return text
+            .slice(pos, end)
+            .split("\n")
+            .map((line, index) =>
+                index > 0 && line.startsWith(indentation)
+                    ? line.slice(indentation.length)
+                    : line,
+            )
+            .join("\n");
+    });
+    return { ...value, jsDoc };
+}
+
 function fail(message: string): never {
     throw new Error(message);
 }
@@ -172,6 +202,7 @@ function bindingPatternStatements(
                     declarationKind === "const"
                         ? "ConstStatement"
                         : "LetStatement",
+                jsDoc: [],
                 name: element.name.text,
                 value,
             });
@@ -180,7 +211,12 @@ function bindingPatternStatements(
             let nestedSource: ChainableExpression;
             if (element.initializer) {
                 const temp = nextTempName("__destructure", ctx);
-                out.push({ kind: "ConstStatement", name: temp, value });
+                out.push({
+                    kind: "ConstStatement",
+                    jsDoc: [],
+                    name: temp,
+                    value,
+                });
                 nestedSource = { kind: "NameLookupExpression", name: temp };
             } else {
                 nestedSource = asChainable(value);
@@ -219,6 +255,7 @@ function convertParameters(
         if (ts.isIdentifier(parameter.name)) {
             prelude.push({
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: parameter.name.text,
                 value: source,
             });
@@ -231,7 +268,12 @@ function convertParameters(
         };
         if (parameter.initializer) {
             const temp = nextTempName("__destructure", ctx);
-            prelude.push({ kind: "ConstStatement", name: temp, value: source });
+            prelude.push({
+                kind: "ConstStatement",
+                jsDoc: [],
+                name: temp,
+                value: source,
+            });
             patternSource = { kind: "NameLookupExpression", name: temp };
         }
         prelude.push(
@@ -267,6 +309,7 @@ function convertDestructuringDeclaration(
     return [
         {
             kind: "ConstStatement",
+            jsDoc: [],
             name: temp,
             value: convertExpression(declaration.initializer, ctx),
         },
@@ -294,6 +337,7 @@ function convertFunctionBody(
         ...prelude,
         {
             kind: "LetStatement",
+            jsDoc: [],
             name: "result",
             value: convertExpression(body, functionCtx),
         },
@@ -325,10 +369,17 @@ function convertClassBody(
                     (modifier) => modifier.kind !== ts.SyntaxKind.AsyncKeyword,
                 )
             ) {
-                out.push({
-                    kind: "TypeScriptClassMember",
-                    source: member.getText(),
-                });
+                out.push(
+                    withJsDoc(
+                        {
+                            kind: "TypeScriptClassMember",
+                            jsDoc: [],
+                            source: member.getText(),
+                        },
+                        member,
+                        ctx,
+                    ),
+                );
                 continue;
             }
 
@@ -340,17 +391,34 @@ function convertClassBody(
                 ? convertStatements(member.body.statements, withFunction(ctx))
                 : [];
             const parameters = convertParameters(member.parameters, ctx);
-            out.push({
-                kind: "FunctionDeclaration",
-                isAsync,
-                name,
-                parameters: parameters.names,
-                body: [...parameters.prelude, ...body],
-            });
+            out.push(
+                withJsDoc(
+                    {
+                        kind: "FunctionDeclaration",
+                        jsDoc: [],
+                        isAsync,
+                        name,
+                        parameters: parameters.names,
+                        body: [...parameters.prelude, ...body],
+                    },
+                    member,
+                    ctx,
+                ),
+            );
             continue;
         }
 
-        out.push({ kind: "TypeScriptClassMember", source: member.getText() });
+        out.push(
+            withJsDoc(
+                {
+                    kind: "TypeScriptClassMember",
+                    jsDoc: [],
+                    source: member.getText(),
+                },
+                member,
+                ctx,
+            ),
+        );
     }
     return out;
 }
@@ -364,6 +432,7 @@ function arrowOrFunctionToDeclaration(
     const parameters = convertParameters(fn.parameters, ctx);
     return {
         kind: "FunctionDeclaration",
+        jsDoc: [],
         isAsync,
         name,
         parameters: parameters.names,
@@ -378,6 +447,7 @@ function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
     if (list.declarations.some((d) => !d.initializer)) {
         return {
             kind: "LetListStatement",
+            jsDoc: [],
             names: list.declarations.map((d) => bindingName(d.name)),
         };
     }
@@ -403,8 +473,18 @@ function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
     const value = convertExpression(initializer, ctx);
 
     return isConst
-        ? ({ kind: "ConstStatement", name, value } satisfies ConstStatement)
-        : ({ kind: "LetStatement", name, value } satisfies LetStatement);
+        ? ({
+              kind: "ConstStatement",
+              jsDoc: [],
+              name,
+              value,
+          } satisfies ConstStatement)
+        : ({
+              kind: "LetStatement",
+              jsDoc: [],
+              name,
+              value,
+          } satisfies LetStatement);
 }
 
 function convertIf(node: ts.IfStatement, ctx: Ctx): IfStatement {
@@ -534,6 +614,7 @@ function convertWhile(node: ts.WhileStatement, ctx: Ctx): Ast {
         kind: "ClassicForLoop",
         init: {
             kind: "LetStatement",
+            jsDoc: [],
             name: loopVariable,
             value: { kind: "NumberExpression", value: 0 },
         },
@@ -560,6 +641,7 @@ function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
 
     return {
         kind: "ClassDeclaration",
+        jsDoc: [],
         name: node.name?.text ?? "default",
         superClass: superExpr ? convertExpression(superExpr, ctx) : null,
         body: convertClassBody(node.members, ctx),
@@ -569,6 +651,7 @@ function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
 function convertInterface(node: ts.InterfaceDeclaration): InterfaceDeclaration {
     return {
         kind: "InterfaceDeclaration",
+        jsDoc: [],
         name: node.name.text,
         typeParameters:
             node.typeParameters
@@ -585,6 +668,7 @@ function convertInterface(node: ts.InterfaceDeclaration): InterfaceDeclaration {
 function convertTypeAlias(node: ts.TypeAliasDeclaration): TypeAliasDeclaration {
     return {
         kind: "TypeAliasDeclaration",
+        jsDoc: [],
         name: node.name.text,
         typeParameters:
             node.typeParameters
@@ -597,6 +681,7 @@ function convertTypeAlias(node: ts.TypeAliasDeclaration): TypeAliasDeclaration {
 function convertEnum(node: ts.EnumDeclaration): EnumDeclaration {
     return {
         kind: "EnumDeclaration",
+        jsDoc: [],
         name: node.name.text,
         isConst: modifierNamed(node, ts.SyntaxKind.ConstKeyword),
         members: node.members.map((member) => ({
@@ -617,6 +702,7 @@ function decorate(declaration: Ast, node: ts.Node): Ast {
     if (decorators.length === 0) return declaration;
     const result: DecoratedDeclaration = {
         kind: "DecoratedDeclaration",
+        jsDoc: [],
         decorators,
         declaration,
     };
@@ -712,12 +798,17 @@ function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
         ) {
             fail("Unsupported export declaration.");
         }
-        return { kind: "ExportDeclarationStatement", declaration: decl };
+        return {
+            kind: "ExportDeclarationStatement",
+            jsDoc: [],
+            declaration: decl,
+        };
     }
 
     if (ts.isFunctionDeclaration(node)) {
         return {
             kind: "ExportDeclarationStatement",
+            jsDoc: [],
             declaration: convertFunctionDeclaration(node, ctx),
         };
     }
@@ -725,6 +816,7 @@ function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
     if (ts.isClassDeclaration(node)) {
         return {
             kind: "ExportDeclarationStatement",
+            jsDoc: [],
             declaration: convertClass(node, ctx),
         };
     }
@@ -732,6 +824,7 @@ function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
     if (ts.isInterfaceDeclaration(node)) {
         return {
             kind: "ExportDeclarationStatement",
+            jsDoc: [],
             declaration: convertInterface(node),
         };
     }
@@ -739,6 +832,7 @@ function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
     if (ts.isTypeAliasDeclaration(node)) {
         return {
             kind: "ExportDeclarationStatement",
+            jsDoc: [],
             declaration: convertTypeAlias(node),
         };
     }
@@ -746,6 +840,7 @@ function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
     if (ts.isEnumDeclaration(node)) {
         return {
             kind: "ExportDeclarationStatement",
+            jsDoc: [],
             declaration: convertEnum(node),
         };
     }
@@ -771,6 +866,7 @@ function convertFunctionDeclaration(
     const parameters = convertParameters(node.parameters, ctx);
     return {
         kind: "FunctionDeclaration",
+        jsDoc: [],
         isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
         name: node.name?.text ?? "default",
         parameters: parameters.names,
@@ -871,20 +967,16 @@ function convertSwitch(node: ts.SwitchStatement, ctx: Ctx): Ast[] {
         convertStatements(group.statements, ctx);
     const conditionOf = (group: SwitchGroup): Expression =>
         group.tests
-            .map(
-                (test): Expression => ({
-                    kind: "EqualityExpression",
-                    left: convertExpression(node.expression, ctx),
-                    right: convertExpression(test, ctx),
-                }),
-            )
-            .reduce(
-                (left, right): Expression => ({
-                    kind: "OrExpression",
-                    left,
-                    right,
-                }),
-            );
+            .map((test): Expression => ({
+                kind: "EqualityExpression",
+                left: convertExpression(node.expression, ctx),
+                right: convertExpression(test, ctx),
+            }))
+            .reduce((left, right): Expression => ({
+                kind: "OrExpression",
+                left,
+                right,
+            }));
 
     const defaultGroup = groups.find((group) => group.isDefault) ?? null;
     const tested = groups.filter((group) => !group.isDefault);
@@ -983,7 +1075,7 @@ function convertStatement(node: ts.Statement, ctx: Ctx): Ast | Ast[] | null {
             ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)
                 ? arrowOrFunctionToDeclaration("default", expr, ctx)
                 : convertExpression(expr, ctx);
-        return { kind: "ExportDefaultStatement", value };
+        return { kind: "ExportDefaultStatement", jsDoc: [], value };
     }
 
     if (ts.isExportDeclaration(node)) {
@@ -1074,16 +1166,27 @@ function convertStatements(
                         );
                     }
                     out.push(
-                        decorate(
-                            {
-                                kind: "ExportDefaultStatement",
-                                value: declaration,
-                            },
+                        withJsDoc(
+                            decorate(
+                                {
+                                    kind: "ExportDefaultStatement",
+                                    jsDoc: [],
+                                    value: declaration,
+                                },
+                                statement,
+                            ),
                             statement,
+                            ctx,
                         ),
                     );
                 } else {
-                    out.push(decorate(exported, statement));
+                    out.push(
+                        withJsDoc(
+                            decorate(exported, statement),
+                            statement,
+                            ctx,
+                        ),
+                    );
                 }
                 continue;
             }
@@ -1091,9 +1194,26 @@ function convertStatements(
             const converted = convertStatement(statement, ctx);
             if (converted === null) continue;
             if (Array.isArray(converted)) {
-                out.push(...converted);
+                if (converted.length > 0 && ts.isVariableStatement(statement)) {
+                    out.push(
+                        withJsDoc(converted[0], statement, ctx),
+                        ...converted.slice(1),
+                    );
+                } else {
+                    out.push(...converted);
+                }
             } else {
-                out.push(decorate(converted, statement));
+                const decorated = decorate(converted, statement);
+                out.push(
+                    ts.isVariableStatement(statement) ||
+                        ts.isFunctionDeclaration(statement) ||
+                        ts.isClassDeclaration(statement) ||
+                        ts.isInterfaceDeclaration(statement) ||
+                        ts.isTypeAliasDeclaration(statement) ||
+                        ts.isEnumDeclaration(statement)
+                        ? withJsDoc(decorated, statement, ctx)
+                        : decorated,
+                );
             }
         } catch (error) {
             if (error instanceof ConversionError) throw error;

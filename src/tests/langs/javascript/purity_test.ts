@@ -204,6 +204,7 @@ export function testCyclicAstTerminatesConservatively(): void {
 
     const declaration: FunctionDeclaration = {
         kind: "FunctionDeclaration",
+        jsDoc: [],
         isAsync: false,
         name: "cyclic",
         parameters: [],

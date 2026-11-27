@@ -205,6 +205,7 @@ export function testParseJs() {
         value: [
             {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "questions",
                 value: {
                     kind: "ArrayExpression",
@@ -328,12 +329,14 @@ export function testParseJs() {
             },
             {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "check",
                 isAsync: false,
                 parameters: [],
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "score",
                         value: {
                             kind: "NumberExpression",
@@ -361,6 +364,7 @@ export function testParseJs() {
                                         body: [
                                             {
                                                 kind: "ConstStatement",
+                                                jsDoc: [],
                                                 name: "selected",
                                                 value: {
                                                     kind: "ObjectMethodCallExpression",
@@ -524,6 +528,7 @@ export function testParseJs() {
     deepStrictEqual(filtered.value, [
         {
             kind: "ConstStatement",
+            jsDoc: [],
             name: "questions",
             value: {
                 kind: "ArrayExpression",
@@ -532,12 +537,14 @@ export function testParseJs() {
         },
         {
             kind: "FunctionDeclaration",
+            jsDoc: [],
             name: "check",
             isAsync: false,
             parameters: [],
             body: [
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "score",
                     value: {
                         kind: "NumberExpression",

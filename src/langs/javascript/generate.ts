@@ -44,7 +44,11 @@ function generateClassBody(statements: Ast[], level: number): string {
 
     const methods = statements.map((statement) => {
         if (statement.kind === "TypeScriptClassMember") {
-            return indent(level + 1, statement.source);
+            return generateWithJsDoc(
+                statement,
+                level + 1,
+                indent(level + 1, statement.source),
+            );
         }
 
         if (statement.kind === "DecoratedDeclaration") {
@@ -56,9 +60,13 @@ function generateClassBody(statements: Ast[], level: number): string {
         }
 
         const asyncPrefix = statement.isAsync ? "async " : "";
-        return indent(
+        return generateWithJsDoc(
+            statement,
             level + 1,
-            `${asyncPrefix}${statement.name}(${statement.parameters.join(", ")}) ${generateBlock(statement.body, 0)}`,
+            indent(
+                level + 1,
+                `${asyncPrefix}${statement.name}(${statement.parameters.join(", ")}) ${generateBlock(statement.body, 0)}`,
+            ),
         );
     });
 
@@ -384,7 +392,20 @@ export function generateExpression(expression: Expression, level = 0): string {
     }
 }
 
+function generateWithJsDoc(
+    ast: Ast,
+    level: number,
+    generated: string,
+): string {
+    if (!("jsDoc" in ast) || ast.jsDoc.length === 0) return generated;
+    return `${ast.jsDoc.map((comment) => indent(level, comment)).join("\n")}\n${generated}`;
+}
+
 export function generateAST(ast: Ast, level: number): string {
+    return generateWithJsDoc(ast, level, generateAstContent(ast, level));
+}
+
+function generateAstContent(ast: Ast, level: number): string {
     switch (ast.kind) {
         case "LetStatement": {
             return indent(

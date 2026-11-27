@@ -374,18 +374,22 @@ export type Expression =
     | AndExpression
     | OrExpression;
 
-export type LetStatement = {
+export type JsDoc = {
+    jsDoc: string[];
+};
+
+export type LetStatement = JsDoc & {
     kind: "LetStatement";
     name: string;
     value: Expression;
 };
 
-export type LetListStatement = {
+export type LetListStatement = JsDoc & {
     kind: "LetListStatement";
     names: string[];
 };
 
-export type ConstStatement = {
+export type ConstStatement = JsDoc & {
     kind: "ConstStatement";
     name: string;
     value: Expression;
@@ -428,7 +432,7 @@ export type DoWhileLoop = {
     body: Ast[];
 };
 
-export type FunctionDeclaration = {
+export type FunctionDeclaration = JsDoc & {
     kind: "FunctionDeclaration";
     isAsync: boolean;
     name: string;
@@ -436,14 +440,14 @@ export type FunctionDeclaration = {
     body: Ast[];
 };
 
-export type ClassDeclaration = {
+export type ClassDeclaration = JsDoc & {
     kind: "ClassDeclaration";
     name: string;
     superClass: Expression | null;
     body: Ast[];
 };
 
-export type InterfaceDeclaration = {
+export type InterfaceDeclaration = JsDoc & {
     kind: "InterfaceDeclaration";
     name: string;
     typeParameters: string;
@@ -451,7 +455,7 @@ export type InterfaceDeclaration = {
     members: string[];
 };
 
-export type TypeAliasDeclaration = {
+export type TypeAliasDeclaration = JsDoc & {
     kind: "TypeAliasDeclaration";
     name: string;
     typeParameters: string;
@@ -463,19 +467,19 @@ export type EnumMember = {
     initializer: string | null;
 };
 
-export type EnumDeclaration = {
+export type EnumDeclaration = JsDoc & {
     kind: "EnumDeclaration";
     name: string;
     isConst: boolean;
     members: EnumMember[];
 };
 
-export type TypeScriptClassMember = {
+export type TypeScriptClassMember = JsDoc & {
     kind: "TypeScriptClassMember";
     source: string;
 };
 
-export type DecoratedDeclaration = {
+export type DecoratedDeclaration = JsDoc & {
     kind: "DecoratedDeclaration";
     decorators: string[];
     declaration: Ast;
@@ -527,7 +531,7 @@ export type ImportStatement = {
     source: string;
 };
 
-export type ExportDeclarationStatement = {
+export type ExportDeclarationStatement = JsDoc & {
     kind: "ExportDeclarationStatement";
     declaration:
         | LetStatement
@@ -553,7 +557,7 @@ export type ExportFromStatement = {
     source: string;
 };
 
-export type ExportDefaultStatement = {
+export type ExportDefaultStatement = JsDoc & {
     kind: "ExportDefaultStatement";
     value: Expression | FunctionDeclaration | ClassDeclaration;
 };

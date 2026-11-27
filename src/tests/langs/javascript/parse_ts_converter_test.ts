@@ -59,8 +59,10 @@ export function testTsParseExportKeywordExpression() {
         value: [
             {
                 kind: "ExportDeclarationStatement",
+                jsDoc: [],
                 declaration: {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "count",
                     value: { kind: "NumberExpression", value: 1 },
                 },
@@ -77,6 +79,7 @@ export function testTsParseAsyncKeywordExpression() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     isAsync: true,
                     name: "loadData",
                     parameters: [],
@@ -102,6 +105,7 @@ export function testTsParseAwaitKeywordExpression() {
     const [fn] = result;
     assert.deepStrictEqual(fn, {
         kind: "FunctionDeclaration",
+        jsDoc: [],
         isAsync: true,
         name: "loadData",
         parameters: [],
@@ -150,6 +154,7 @@ export function testTsParseTryKeywordExpression() {
                     tryBlock: [
                         {
                             kind: "ConstStatement",
+                            jsDoc: [],
                             name: "value",
                             value: { kind: "NumberExpression", value: 1 },
                         },
@@ -187,6 +192,7 @@ export function testTsParseDefaultKeywordExpression() {
         value: [
             {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: { kind: "NameLookupExpression", name: "currentTheme" },
             },
         ],
@@ -228,6 +234,7 @@ export function testTsParseProgramWithStatementAndExpression() {
     assert.deepStrictEqual(expectOk(parse("const x = []; console.log(x);")), [
         {
             kind: "ConstStatement",
+            jsDoc: [],
             name: "x",
             value: { kind: "ArrayExpression", elements: [] },
         },
@@ -321,12 +328,14 @@ export function testTsParseDestructuringDesugars() {
     assert.deepStrictEqual(params, [
         {
             kind: "FunctionDeclaration",
+            jsDoc: [],
             isAsync: false,
             name: "f",
             parameters: ["__param_0"],
             body: [
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "k",
                     value: {
                         kind: "ArrayAccessExpression",
@@ -339,6 +348,7 @@ export function testTsParseDestructuringDesugars() {
                 },
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "v",
                     value: {
                         kind: "ArrayAccessExpression",
@@ -351,6 +361,7 @@ export function testTsParseDestructuringDesugars() {
                 },
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "result",
                     value: { kind: "NameLookupExpression", name: "k" },
                 },
@@ -362,6 +373,7 @@ export function testTsParseDestructuringDesugars() {
     assert.strictEqual(declaration.length, 2);
     assert.deepStrictEqual(declaration[1], {
         kind: "ConstStatement",
+        jsDoc: [],
         name: "a",
         value: {
             kind: "ObjectPropertyExpression",
@@ -623,11 +635,13 @@ export function testTsParseLetAndConstStatements() {
         value: [
             {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "x",
                 value: { kind: "NumberExpression", value: 1 },
             },
             {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "y",
                 value: { kind: "NumberExpression", value: 2 },
             },
@@ -638,7 +652,7 @@ export function testTsParseLetAndConstStatements() {
 export function testTsParseLetDeclarationList() {
     assert.deepStrictEqual(parse("let col, row;"), {
         kind: "Ok",
-        value: [{ kind: "LetListStatement", names: ["col", "row"] }],
+        value: [{ kind: "LetListStatement", jsDoc: [], names: ["col", "row"] }],
     });
 }
 
@@ -654,6 +668,7 @@ export function testTsParseIfElseStatements() {
                     thenBranch: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "a",
                             value: { kind: "NumberExpression", value: 1 },
                         },
@@ -661,6 +676,7 @@ export function testTsParseIfElseStatements() {
                     elseBranch: [
                         {
                             kind: "ConstStatement",
+                            jsDoc: [],
                             name: "b",
                             value: { kind: "NumberExpression", value: 2 },
                         },
@@ -681,6 +697,7 @@ export function testTsParseForLoop() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "i",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -693,6 +710,7 @@ export function testTsParseForLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "x",
                             value: { kind: "NameLookupExpression", name: "i" },
                         },
@@ -715,6 +733,7 @@ export function testTsParseForOfLoop() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "z",
                         value: { kind: "NameLookupExpression", name: "x" },
                     },
@@ -730,12 +749,14 @@ export function testTsParseFunctionDeclaration() {
         value: [
             {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "sum",
                 isAsync: false,
                 parameters: ["a", "b"],
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: {
                             kind: "AdditionExpression",
@@ -759,11 +780,13 @@ export function testTsParseClassDeclarationWithMethods() {
             value: [
                 {
                     kind: "ClassDeclaration",
+                    jsDoc: [],
                     name: "FishFrog",
                     superClass: null,
                     body: [
                         {
                             kind: "FunctionDeclaration",
+                            jsDoc: [],
                             name: "constructor",
                             isAsync: false,
                             parameters: ["name"],
@@ -771,6 +794,7 @@ export function testTsParseClassDeclarationWithMethods() {
                         },
                         {
                             kind: "FunctionDeclaration",
+                            jsDoc: [],
                             name: "sayHi",
                             isAsync: true,
                             parameters: ["person"],
@@ -797,6 +821,7 @@ export function testTsParseClassDeclarationWithSuperClass() {
         value: [
             {
                 kind: "ClassDeclaration",
+                jsDoc: [],
                 name: "FishFrog",
                 superClass: { kind: "NameLookupExpression", name: "Animal" },
                 body: [],
@@ -815,16 +840,19 @@ export function testTsParseStripsTypeAnnotations() {
             value: [
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "retryCount",
                     value: { kind: "NumberExpression", value: 3 },
                 },
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "isReady",
                     value: { kind: "BooleanExpression", value: true },
                 },
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "formatName",
                     isAsync: false,
                     parameters: ["name", "count"],
@@ -840,12 +868,14 @@ export function testTsParseStripsTypeAnnotations() {
                 },
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "scale",
                     isAsync: false,
                     parameters: ["value"],
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "result",
                             value: {
                                 kind: "NameLookupExpression",
@@ -856,6 +886,7 @@ export function testTsParseStripsTypeAnnotations() {
                 },
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "finalName",
                     value: { kind: "NameLookupExpression", name: "value" },
                 },
@@ -870,6 +901,7 @@ export function testTsParseVarUndefinedAsLetAndNull() {
         value: [
             {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "currentUser",
                 value: { kind: "NullExpression" },
             },
@@ -887,6 +919,7 @@ export function testTsParseWhileAsForLoop() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "__while_0",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -901,6 +934,7 @@ export function testTsParseWhileAsForLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "syncAttempt",
                             value: {
                                 kind: "NameLookupExpression",
@@ -933,6 +967,7 @@ export function testTsParseDoWhileLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "x",
                             value: {
                                 kind: "NameLookupExpression",
@@ -963,12 +998,14 @@ export function testTsParseArrowFunctionExpressionAsFunctionDeclaration() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "buildInvoice",
                     isAsync: false,
                     parameters: ["subtotal", "taxRate"],
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "result",
                             value: {
                                 kind: "AdditionExpression",
@@ -1015,12 +1052,14 @@ export function testTsParseTypeDeclarationsAndEnums() {
     assert.deepStrictEqual(result, [
         {
             kind: "TypeAliasDeclaration",
+            jsDoc: [],
             name: "ApiResponse",
             typeParameters: "T",
             type: "{ data: T; error?: string }",
         },
         {
             kind: "InterfaceDeclaration",
+            jsDoc: [],
             name: "Result",
             typeParameters: "T",
             extends: ["ApiResponse<T>"],
@@ -1028,6 +1067,7 @@ export function testTsParseTypeDeclarationsAndEnums() {
         },
         {
             kind: "EnumDeclaration",
+            jsDoc: [],
             name: "Status",
             isConst: false,
             members: [
@@ -1055,18 +1095,22 @@ export function testTsParseDecoratorsAndClassMembers() {
     assert.deepStrictEqual(result, [
         {
             kind: "DecoratedDeclaration",
+            jsDoc: [],
             decorators: ["@sealed"],
             declaration: {
                 kind: "ClassDeclaration",
+                jsDoc: [],
                 name: "Service",
                 superClass: null,
                 body: [
                     {
                         kind: "TypeScriptClassMember",
+                        jsDoc: [],
                         source: "@trace run(@inject value: string): void {}",
                     },
                     {
                         kind: "TypeScriptClassMember",
+                        jsDoc: [],
                         source: "value!: string;",
                     },
                 ],
@@ -1086,8 +1130,10 @@ export function testTsParseExportedTypeDeclarations() {
         value: [
             {
                 kind: "ExportDeclarationStatement",
+                jsDoc: [],
                 declaration: {
                     kind: "InterfaceDeclaration",
+                    jsDoc: [],
                     name: "User",
                     typeParameters: "",
                     extends: [],
@@ -1123,6 +1169,7 @@ export function testTsLanguageApiParsesTypeScript() {
     );
     assert.deepStrictEqual(program[0], {
         kind: "InterfaceDeclaration",
+        jsDoc: [],
         name: "User",
         typeParameters: "",
         extends: [],
@@ -1130,6 +1177,7 @@ export function testTsLanguageApiParsesTypeScript() {
     });
     assert.deepStrictEqual(program[1], {
         kind: "ConstStatement",
+        jsDoc: [],
         name: "user",
         value: { kind: "NameLookupExpression", name: "source" },
     });
@@ -1153,8 +1201,10 @@ export function testTsDefaultExportedClassAndFunction() {
         value: [
             {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: {
                     kind: "ClassDeclaration",
+                    jsDoc: [],
                     name: "Service",
                     superClass: null,
                     body: [],
@@ -1167,8 +1217,10 @@ export function testTsDefaultExportedClassAndFunction() {
         value: [
             {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     isAsync: false,
                     name: "default",
                     parameters: [],
@@ -1187,6 +1239,7 @@ export function testTsTypeOnlyImportsAreErased() {
             value: [
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "value",
                     value: { kind: "NumberExpression", value: 1 },
                 },
@@ -1205,12 +1258,14 @@ export function testTsxParserUsesFilenameGrammar() {
     assert.deepStrictEqual(result, [
         {
             kind: "FunctionDeclaration",
+            jsDoc: [],
             isAsync: false,
             name: "identity",
             parameters: ["value"],
             body: [
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "result",
                     value: { kind: "NameLookupExpression", name: "value" },
                 },

@@ -722,11 +722,13 @@ export function testDiffCoversEveryStatementKind() {
             name: "LetStatement",
             left: {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "count",
                 value: { kind: "NumberExpression", value: 1 },
             },
             right: {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "count",
                 value: { kind: "NumberExpression", value: 2 },
             },
@@ -734,19 +736,21 @@ export function testDiffCoversEveryStatementKind() {
         },
         {
             name: "LetListStatement",
-            left: { kind: "LetListStatement", names: ["col", "row"] },
-            right: { kind: "LetListStatement", names: ["col", "tile"] },
+            left: { kind: "LetListStatement", jsDoc: [], names: ["col", "row"] },
+            right: { kind: "LetListStatement", jsDoc: [], names: ["col", "tile"] },
             path: "0->names->1",
         },
         {
             name: "ConstStatement",
             left: {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "count",
                 value: { kind: "NumberExpression", value: 1 },
             },
             right: {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "count",
                 value: { kind: "NumberExpression", value: 2 },
             },
@@ -760,6 +764,7 @@ export function testDiffCoversEveryStatementKind() {
                 thenBranch: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NumberExpression", value: 1 },
                     },
@@ -767,6 +772,7 @@ export function testDiffCoversEveryStatementKind() {
                 elseBranch: [
                     {
                         kind: "ConstStatement",
+                        jsDoc: [],
                         name: "y",
                         value: { kind: "NumberExpression", value: 2 },
                     },
@@ -778,6 +784,7 @@ export function testDiffCoversEveryStatementKind() {
                 thenBranch: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NumberExpression", value: 3 },
                     },
@@ -785,6 +792,7 @@ export function testDiffCoversEveryStatementKind() {
                 elseBranch: [
                     {
                         kind: "ConstStatement",
+                        jsDoc: [],
                         name: "y",
                         value: { kind: "NumberExpression", value: 2 },
                     },
@@ -798,6 +806,7 @@ export function testDiffCoversEveryStatementKind() {
                 kind: "ClassicForLoop",
                 init: {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "i",
                     value: { kind: "NumberExpression", value: 0 },
                 },
@@ -810,6 +819,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NameLookupExpression", name: "i" },
                     },
@@ -819,6 +829,7 @@ export function testDiffCoversEveryStatementKind() {
                 kind: "ClassicForLoop",
                 init: {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "i",
                     value: { kind: "NumberExpression", value: 0 },
                 },
@@ -831,6 +842,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NameLookupExpression", name: "i" },
                     },
@@ -848,6 +860,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "z",
                         value: { kind: "NameLookupExpression", name: "x" },
                     },
@@ -861,6 +874,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "z",
                         value: { kind: "NameLookupExpression", name: "x" },
                     },
@@ -880,6 +894,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NameLookupExpression", name: "count" },
                     },
@@ -895,6 +910,7 @@ export function testDiffCoversEveryStatementKind() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NameLookupExpression", name: "count" },
                     },
@@ -906,12 +922,14 @@ export function testDiffCoversEveryStatementKind() {
             name: "FunctionDeclaration",
             left: {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "sum",
                 isAsync: false,
                 parameters: ["a", "b"],
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NumberExpression", value: 1 },
                     },
@@ -919,12 +937,14 @@ export function testDiffCoversEveryStatementKind() {
             },
             right: {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "sum",
                 isAsync: false,
                 parameters: ["a", "b"],
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: { kind: "NumberExpression", value: 2 },
                     },
@@ -936,12 +956,14 @@ export function testDiffCoversEveryStatementKind() {
             name: "ClassDeclaration",
             left: {
                 kind: "ClassDeclaration",
+                jsDoc: [],
                 name: "FishFrog",
                 superClass: { kind: "NameLookupExpression", name: "Animal" },
                 body: [],
             },
             right: {
                 kind: "ClassDeclaration",
+                jsDoc: [],
                 name: "FishFrog",
                 superClass: { kind: "NameLookupExpression", name: "Creature" },
                 body: [],
@@ -986,6 +1008,7 @@ export function testDiffCoversEveryStatementKind() {
                 tryBlock: [
                     {
                         kind: "ConstStatement",
+                        jsDoc: [],
                         name: "value",
                         value: { kind: "NumberExpression", value: 1 },
                     },
@@ -1003,6 +1026,7 @@ export function testDiffCoversEveryStatementKind() {
                 tryBlock: [
                     {
                         kind: "ConstStatement",
+                        jsDoc: [],
                         name: "value",
                         value: { kind: "NumberExpression", value: 1 },
                     },
@@ -1036,16 +1060,20 @@ export function testDiffCoversEveryStatementKind() {
             name: "ExportDeclarationStatement",
             left: {
                 kind: "ExportDeclarationStatement",
+                jsDoc: [],
                 declaration: {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "count",
                     value: { kind: "NumberExpression", value: 1 },
                 },
             },
             right: {
                 kind: "ExportDeclarationStatement",
+                jsDoc: [],
                 declaration: {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "count",
                     value: { kind: "NumberExpression", value: 2 },
                 },
@@ -1062,10 +1090,12 @@ export function testDiffCoversEveryStatementKind() {
             name: "ExportDefaultStatement",
             left: {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: { kind: "NameLookupExpression", name: "left" },
             },
             right: {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: { kind: "NameLookupExpression", name: "right" },
             },
             path: "0->value->name",

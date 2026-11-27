@@ -23,6 +23,211 @@ function assertGeneratedFromSource(input: string, expected: string) {
     assert.strictEqual(javascript.generate(program), expected);
 }
 
+export function testGenerateDeclarationJsDoc() {
+    assertGeneratedFromSource(
+        `
+/** Count items. */
+const count = 1; // ordinary comment
+/** First description. */
+/** Second description. */
+let value = 2;
+/** Run the task. */
+function run() {}
+/** Make a task. */
+const make = () => 1;
+        `.trim(),
+        `
+/** Count items. */
+const count = 1;
+
+/** First description. */
+/** Second description. */
+let value = 2;
+
+/** Run the task. */
+function run() {}
+
+/** Make a task. */
+function make() {
+    let result = 1;
+}
+        `.trim(),
+    );
+}
+
+export function testGenerateNestedAndExportedDeclarationJsDoc() {
+    assertGeneratedFromSource(
+        `
+/** Public API. */
+export function api() {
+    /**
+     * Nested value.
+     * @type {number}
+     */
+    const value = 1;
+    /** Nested function. */
+    function nested() {}
+}
+/** Default function. */
+export default function main() {}
+/** Container. */
+class Container {
+    /** Method. */
+    method() {}
+    /** Field. */
+    field = 1;
+}
+        `.trim(),
+        `
+/** Public API. */
+export function api() {
+    /**
+     * Nested value.
+     * @type {number}
+     */
+    const value = 1;
+    /** Nested function. */
+    function nested() {}
+}
+
+/** Default function. */
+export default function main() {}
+
+/** Container. */
+class Container {
+    /** Method. */
+    method() {}
+    /** Field. */
+    field = 1;
+}
+        `.trim(),
+    );
+}
+
+export function testGenerateJsDocPreservesRelativeIndentation() {
+    const source = `
+function outer() {
+    /**
+     * @example
+     *   const value = 1;
+     *   use(value);
+     */
+    const value = 1;
+}
+    `.trim();
+    const generated = javascript.generate(expectOk(javascript.parse(source)));
+
+    assert.strictEqual(generated, source);
+    assert.strictEqual(
+        javascript.generate(expectOk(javascript.parse(generated))),
+        source,
+    );
+}
+
+export function testDeclarationJsDocFollowsFiltering() {
+    const program = expectOk(
+        javascript.parse(
+            "/** Keep. */\nconst keep = 1;\n/** Remove. */\nlet remove = 2;",
+        ),
+    );
+    const filtered = javascript.filter(
+        [
+            {
+                reason: "Remove one declaration",
+                shouldKeep: (node) =>
+                    node.kind !== "LetStatement" || node.name !== "remove",
+            },
+        ],
+        program,
+    );
+
+    assert.strictEqual(
+        javascript.generate(filtered.value),
+        "/** Keep. */\nconst keep = 1;",
+    );
+}
+
+export function testJsDocIsNotAttachedToNonDeclarations() {
+    assertGeneratedFromSource(
+        '/** Not a declaration. */\nrun();\n// Ordinary comment.\nconst value = "/** not a comment */";\n/**/\nlet other = 1;',
+        'run();\n\nconst value = "/** not a comment */";\n\nlet other = 1;',
+    );
+}
+
+export function testGenerateJsDocOnOtherDeclarationForms() {
+    assertGeneratedFromSource(
+        `
+/** Exported value. */
+export const value = 1;
+/** Uninitialized names. */
+let first, second;
+/** Destructured value. */
+const [item] = values;
+        `.trim(),
+        `
+/** Exported value. */
+export const value = 1;
+
+/** Uninitialized names. */
+let first, second;
+
+/** Destructured value. */
+const __destructure_0 = values;
+
+const item = __destructure_0[0];
+        `.trim(),
+    );
+}
+
+export function testParseTypeScriptDeclarationJsDoc() {
+    const program = expectOk(
+        javascript.parseTypeScript(
+            "/** Count. */\nconst count: number = 1;",
+            "test.ts",
+        ),
+    );
+
+    assert.deepStrictEqual(program, [
+        {
+            kind: "ConstStatement",
+            name: "count",
+            value: { kind: "NumberExpression", value: 1 },
+            jsDoc: ["/** Count. */"],
+        },
+    ]);
+    assert.strictEqual(
+        javascript.generate(program),
+        "/** Count. */\nconst count = 1;",
+    );
+}
+
+export function testDeclarationsWithoutJsDocHaveEmptyArrays() {
+    const program = expectOk(
+        javascript.parse("export const count = 1;\nfunction run() { let x; }"),
+    );
+
+    assert.deepStrictEqual(program, [
+        {
+            kind: "ExportDeclarationStatement",
+            jsDoc: [],
+            declaration: {
+                kind: "ConstStatement",
+                jsDoc: [],
+                name: "count",
+                value: { kind: "NumberExpression", value: 1 },
+            },
+        },
+        {
+            kind: "FunctionDeclaration",
+            jsDoc: [],
+            isAsync: false,
+            name: "run",
+            parameters: [],
+            body: [{ kind: "LetListStatement", jsDoc: [], names: ["x"] }],
+        },
+    ]);
+}
+
 export function testGenerateObjectsAndArrays() {
     assertMatchingParsedAndGeneratedCode(
         `

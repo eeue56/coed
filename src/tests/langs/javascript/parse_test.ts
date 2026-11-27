@@ -48,8 +48,10 @@ export function testParseExportKeywordExpression() {
         value: [
             {
                 kind: "ExportDeclarationStatement",
+                jsDoc: [],
                 declaration: {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "count",
                     value: { kind: "NumberExpression", value: 1 },
                 },
@@ -66,6 +68,7 @@ export function testParseAsyncKeywordExpression() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     isAsync: true,
                     name: "loadData",
                     parameters: [],
@@ -139,6 +142,7 @@ export function testParseTryKeywordExpression() {
                     tryBlock: [
                         {
                             kind: "ConstStatement",
+                            jsDoc: [],
                             name: "value",
                             value: { kind: "NumberExpression", value: 1 },
                         },
@@ -186,6 +190,7 @@ export function testParseDefaultKeywordExpression() {
         value: [
             {
                 kind: "ExportDefaultStatement",
+                jsDoc: [],
                 value: {
                     kind: "NameLookupExpression",
                     name: "currentTheme",
@@ -263,6 +268,7 @@ export function testParseProgramWithStatementAndExpression() {
         [
             {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "x",
                 value: { kind: "ArrayExpression", elements: [] },
             },
@@ -282,6 +288,7 @@ export function testParseStringExpressionWithEscapedQuote() {
         value: [
             {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "message",
                 value: {
                     kind: "StringExpression",
@@ -495,11 +502,13 @@ export function testParseLetAndConstStatements() {
         value: [
             {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "x",
                 value: { kind: "NumberExpression", value: 1 },
             },
             {
                 kind: "ConstStatement",
+                jsDoc: [],
                 name: "y",
                 value: { kind: "NumberExpression", value: 2 },
             },
@@ -513,6 +522,7 @@ export function testParseLetDeclarationList() {
         value: [
             {
                 kind: "LetListStatement",
+                jsDoc: [],
                 names: ["col", "row"],
             },
         ],
@@ -531,6 +541,7 @@ export function testParseIfElseStatements() {
                     thenBranch: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "a",
                             value: { kind: "NumberExpression", value: 1 },
                         },
@@ -538,6 +549,7 @@ export function testParseIfElseStatements() {
                     elseBranch: [
                         {
                             kind: "ConstStatement",
+                            jsDoc: [],
                             name: "b",
                             value: { kind: "NumberExpression", value: 2 },
                         },
@@ -562,6 +574,7 @@ export function testParseElseIfStatements() {
                     thenBranch: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "x",
                             value: { kind: "NumberExpression", value: 1 },
                         },
@@ -575,6 +588,7 @@ export function testParseElseIfStatements() {
                         thenBranch: [
                             {
                                 kind: "LetStatement",
+                                jsDoc: [],
                                 name: "y",
                                 value: {
                                     kind: "NumberExpression",
@@ -585,6 +599,7 @@ export function testParseElseIfStatements() {
                         elseBranch: [
                             {
                                 kind: "LetStatement",
+                                jsDoc: [],
                                 name: "z",
                                 value: {
                                     kind: "NumberExpression",
@@ -609,6 +624,7 @@ export function testParseForLoop() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "i",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -624,6 +640,7 @@ export function testParseForLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "x",
                             value: {
                                 kind: "NameLookupExpression",
@@ -672,6 +689,7 @@ export function testParseForOfLoop() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "z",
                         value: {
                             kind: "NameLookupExpression",
@@ -702,6 +720,7 @@ export function testParseForInLoop() {
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "z",
                         value: {
                             kind: "NameLookupExpression",
@@ -720,12 +739,14 @@ export function testParseFunctionDeclaration() {
         value: [
             {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "sum",
                 isAsync: false,
                 parameters: ["a", "b"],
                 body: [
                     {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "x",
                         value: {
                             kind: "AdditionExpression",
@@ -752,11 +773,13 @@ export function testParseClassDeclarationWithMethods() {
             value: [
                 {
                     kind: "ClassDeclaration",
+                    jsDoc: [],
                     name: "FishFrog",
                     superClass: null,
                     body: [
                         {
                             kind: "FunctionDeclaration",
+                            jsDoc: [],
                             name: "constructor",
                             isAsync: false,
                             parameters: ["name"],
@@ -769,6 +792,7 @@ export function testParseClassDeclarationWithMethods() {
                         },
                         {
                             kind: "FunctionDeclaration",
+                            jsDoc: [],
                             name: "sayHi",
                             isAsync: true,
                             parameters: ["person"],
@@ -795,6 +819,7 @@ export function testParseClassDeclarationWithSuperClass() {
         value: [
             {
                 kind: "ClassDeclaration",
+                jsDoc: [],
                 name: "FishFrog",
                 superClass: {
                     kind: "NameLookupExpression",
@@ -816,16 +841,19 @@ export function testParseStripsTypeAnnotations() {
             value: [
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "retryCount",
                     value: { kind: "NumberExpression", value: 3 },
                 },
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "isReady",
                     value: { kind: "BooleanExpression", value: true },
                 },
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "formatName",
                     isAsync: false,
                     parameters: ["name", "count"],
@@ -841,12 +869,14 @@ export function testParseStripsTypeAnnotations() {
                 },
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "scale",
                     isAsync: false,
                     parameters: ["value"],
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "result",
                             value: {
                                 kind: "NameLookupExpression",
@@ -857,6 +887,7 @@ export function testParseStripsTypeAnnotations() {
                 },
                 {
                     kind: "LetStatement",
+                    jsDoc: [],
                     name: "finalName",
                     value: {
                         kind: "NameLookupExpression",
@@ -881,6 +912,7 @@ export function testParseVarUndefinedAsLetAndNull() {
         value: [
             {
                 kind: "LetStatement",
+                jsDoc: [],
                 name: "currentUser",
                 value: { kind: "NullExpression" },
             },
@@ -898,6 +930,7 @@ export function testParseWhileAsForLoop() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "__while_0",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -912,6 +945,7 @@ export function testParseWhileAsForLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "syncAttempt",
                             value: {
                                 kind: "NameLookupExpression",
@@ -937,6 +971,7 @@ export function testParseWhileWithBreak() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "__while_0",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -951,6 +986,7 @@ export function testParseWhileWithBreak() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "syncAttempt",
                             value: {
                                 kind: "NameLookupExpression",
@@ -979,6 +1015,7 @@ export function testParseWhileWithContinue() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "__while_0",
                         value: { kind: "NumberExpression", value: 0 },
                     },
@@ -993,6 +1030,7 @@ export function testParseWhileWithContinue() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "syncAttempt",
                             value: {
                                 kind: "NameLookupExpression",
@@ -1028,6 +1066,7 @@ export function testParseDoWhileLoop() {
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "x",
                             value: {
                                 kind: "NameLookupExpression",
@@ -1069,12 +1108,14 @@ export function testParseArrowFunctionExpressionAsFunctionDeclaration() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "buildInvoice",
                     isAsync: false,
                     parameters: ["subtotal", "taxRate"],
                     body: [
                         {
                             kind: "LetStatement",
+                            jsDoc: [],
                             name: "result",
                             value: {
                                 kind: "AdditionExpression",
@@ -1107,6 +1148,7 @@ export function testParseConstArrayDeclaration() {
             value: [
                 {
                     kind: "ConstStatement",
+                    jsDoc: [],
                     name: "xs",
                     value: {
                         kind: "ArrayExpression",
@@ -1131,12 +1173,14 @@ export function testParseArrowFunctionBlockBodyAsFunctionDeclaration() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "createBanner",
                     isAsync: false,
                     parameters: [],
                     body: [
                         {
                             kind: "ConstStatement",
+                            jsDoc: [],
                             name: "bannerState",
                             value: {
                                 kind: "BooleanExpression",
@@ -1158,6 +1202,7 @@ export function testParseReturnStatementWithValue() {
             value: [
                 {
                     kind: "FunctionDeclaration",
+                    jsDoc: [],
                     name: "formatName",
                     isAsync: false,
                     parameters: ["name"],
@@ -1182,6 +1227,7 @@ export function testParseReturnStatementWithoutValue() {
         value: [
             {
                 kind: "FunctionDeclaration",
+                jsDoc: [],
                 name: "stop",
                 isAsync: false,
                 parameters: [],
@@ -1206,6 +1252,7 @@ export function testParseBreakAndContinueStatements() {
                     kind: "ClassicForLoop",
                     init: {
                         kind: "LetStatement",
+                        jsDoc: [],
                         name: "i",
                         value: { kind: "NumberExpression", value: 0 },
                     },

@@ -18,6 +18,7 @@ Some accepted input is normalized into canonical subset nodes:
 - Type annotations, generic parameter declarations, and type assertions are erased from executable nodes
 - `interface`, `type`, and `enum` declarations are retained as TypeScript-specific Coed nodes
 - Class members not represented by the JavaScript AST, such as fields and decorated methods, retain their TypeScript source text
+- JSDoc-style comments preceding declarations are retained in their `jsDoc` arrays and regenerated with the declaration; declarations without JSDoc have an empty array, and other comments are not retained
 
 ### Supported statements
 
