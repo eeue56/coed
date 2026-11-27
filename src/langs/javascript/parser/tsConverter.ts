@@ -21,17 +21,36 @@ import type {
     TypeAliasDeclaration,
 } from "../types.ts";
 import { isExpression } from "../types.ts";
+import {
+    genericParameterContextFromSyntax,
+    returnTypeFromChecker,
+    renameTypeReferencesInSource,
+    typeFromCheckerAtLocation,
+    typeFromExpressionWithTypeArguments,
+    type GenericBindings,
+    typeFromSyntax,
+    typePropertiesFromSyntax,
+} from "../typeSystem.ts";
+import { isTypeSyntaxExpression } from "../typeSyntax.ts";
 
 type Ctx = {
     sourceFile: ts.SourceFile;
+    typeChecker?: ts.TypeChecker;
+    inferTypes: boolean;
     insideFunction: boolean;
     insideForLoop: boolean;
     whileCounter: { value: number };
 };
 
-function rootCtx(sourceFile: ts.SourceFile): Ctx {
+function rootCtx(
+    sourceFile: ts.SourceFile,
+    typeChecker: ts.TypeChecker | undefined,
+    inferTypes: boolean,
+): Ctx {
     return {
         sourceFile,
+        typeChecker,
+        inferTypes,
         insideFunction: false,
         insideForLoop: false,
         whileCounter: { value: 0 },
@@ -44,6 +63,88 @@ function withFunction(ctx: Ctx): Ctx {
 
 function withLoop(ctx: Ctx): Ctx {
     return { ...ctx, insideForLoop: true };
+}
+
+function sourceType(
+    node: ts.TypeNode | undefined,
+    bindings: GenericBindings = new Map(),
+) {
+    return node ? typeFromSyntax(node, bindings) : undefined;
+}
+
+function inferredType(node: ts.Node, ctx: Ctx) {
+    if (!ctx.inferTypes || !ctx.typeChecker) return undefined;
+    return typeFromCheckerAtLocation(node, ctx.typeChecker);
+}
+
+function withNodeTypeInfo<T extends Ast | Expression>(
+    value: T,
+    node: ts.Node,
+    ctx: Ctx,
+): T {
+    if ("inferredType" in value && value.inferredType !== undefined) {
+        return value;
+    }
+    const type = inferredType(node, ctx);
+    return type === undefined ? value : { ...value, inferredType: type };
+}
+
+function parameterTypes(
+    parameters: readonly ts.ParameterDeclaration[],
+    ctx: Ctx,
+    bindings: GenericBindings = new Map(),
+) {
+    const annotations = parameters.map(
+        (parameter) => sourceType(parameter.type, bindings) ?? null,
+    );
+    const inferred = ctx.inferTypes
+        ? parameters.map((parameter) => inferredType(parameter, ctx) ?? null)
+        : undefined;
+    return {
+        ...(annotations.some((annotation) => annotation !== null)
+            ? { parameterTypeAnnotations: annotations }
+            : {}),
+        ...(inferred ? { parameterInferredTypes: inferred } : {}),
+    };
+}
+
+function functionTypes(
+    node:
+        | ts.FunctionDeclaration
+        | ts.FunctionExpression
+        | ts.ArrowFunction
+        | ts.MethodDeclaration
+        | ts.ConstructorDeclaration
+        | ts.GetAccessorDeclaration
+        | ts.SetAccessorDeclaration,
+    ctx: Ctx,
+    parentBindings: GenericBindings = new Map(),
+) {
+    const checker = ctx.typeChecker;
+    const signature = checker?.getSignatureFromDeclaration(node);
+    const returnInferredType =
+        ctx.inferTypes && checker && signature
+            ? returnTypeFromChecker(signature, checker, node)
+            : undefined;
+    const genericContext = genericParameterContextFromSyntax(
+        node.typeParameters,
+        parentBindings,
+    );
+    return {
+        ...parameterTypes(node.parameters, ctx, genericContext.bindings),
+        ...(sourceType(node.type, genericContext.bindings)
+            ? {
+                  returnTypeAnnotation: sourceType(
+                      node.type,
+                      genericContext.bindings,
+                  ),
+              }
+            : {}),
+        ...(returnInferredType ? { returnInferredType } : {}),
+        ...(genericContext.typeParameters.length > 0
+            ? { typeParameters: genericContext.typeParameters }
+            : {}),
+    };
 }
 
 function withJsDoc<ast extends Ast>(value: ast, node: ts.Node, ctx: Ctx): ast {
@@ -347,6 +448,7 @@ function convertFunctionBody(
 function convertClassBody(
     members: readonly ts.ClassElement[],
     ctx: Ctx,
+    bindings: GenericBindings,
 ): Ast[] {
     const out: Ast[] = [];
     for (const member of members) {
@@ -369,12 +471,21 @@ function convertClassBody(
                     (modifier) => modifier.kind !== ts.SyntaxKind.AsyncKeyword,
                 )
             ) {
+                const memberBindings = ts.isMethodDeclaration(member)
+                    ? genericParameterContextFromSyntax(
+                          member.typeParameters,
+                          bindings,
+                      ).bindings
+                    : bindings;
                 out.push(
                     withJsDoc(
                         {
                             kind: "TypeScriptClassMember",
                             jsDoc: [],
-                            source: member.getText(),
+                            source: renameTypeReferencesInSource(
+                                member,
+                                memberBindings,
+                            ),
                         },
                         member,
                         ctx,
@@ -399,6 +510,7 @@ function convertClassBody(
                         isAsync,
                         name,
                         parameters: parameters.names,
+                        ...functionTypes(member, ctx, bindings),
                         body: [...parameters.prelude, ...body],
                     },
                     member,
@@ -413,7 +525,7 @@ function convertClassBody(
                 {
                     kind: "TypeScriptClassMember",
                     jsDoc: [],
-                    source: member.getText(),
+                    source: renameTypeReferencesInSource(member, bindings),
                 },
                 member,
                 ctx,
@@ -436,6 +548,7 @@ function arrowOrFunctionToDeclaration(
         isAsync,
         name,
         parameters: parameters.names,
+        ...functionTypes(fn, ctx),
         body: convertFunctionBody(fn.body, parameters.prelude, ctx),
     };
 }
@@ -445,11 +558,23 @@ function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
     const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
 
     if (list.declarations.some((d) => !d.initializer)) {
-        return {
-            kind: "LetListStatement",
-            jsDoc: [],
-            names: list.declarations.map((d) => bindingName(d.name)),
-        };
+        return withNodeTypeInfo(
+            {
+                kind: "LetListStatement",
+                jsDoc: [],
+                names: list.declarations.map((d) => bindingName(d.name)),
+                ...(list.declarations.some((declaration) => declaration.type)
+                    ? {
+                          typeAnnotations: list.declarations.map(
+                              (declaration) =>
+                                  sourceType(declaration.type) ?? null,
+                          ),
+                      }
+                    : {}),
+            },
+            list.declarations[0],
+            ctx,
+        );
     }
 
     if (list.declarations.length !== 1) {
@@ -467,24 +592,49 @@ function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
         ts.isArrowFunction(initializer) ||
         ts.isFunctionExpression(initializer)
     ) {
-        return arrowOrFunctionToDeclaration(name, initializer, ctx);
+        const declarationType = sourceType(decl.type);
+        return withNodeTypeInfo(
+            {
+                ...arrowOrFunctionToDeclaration(name, initializer, ctx),
+                ...(declarationType
+                    ? {
+                          variableDeclarationKind: isConst ? "const" : "let",
+                          variableIsArrowFunction:
+                              ts.isArrowFunction(initializer),
+                          variableTypeAnnotation: declarationType,
+                      }
+                    : {}),
+            },
+            decl,
+            ctx,
+        );
     }
 
     const value = convertExpression(initializer, ctx);
 
-    return isConst
-        ? ({
-              kind: "ConstStatement",
-              jsDoc: [],
-              name,
-              value,
-          } satisfies ConstStatement)
-        : ({
-              kind: "LetStatement",
-              jsDoc: [],
-              name,
-              value,
-          } satisfies LetStatement);
+    return withNodeTypeInfo(
+        isConst
+            ? ({
+                  kind: "ConstStatement",
+                  jsDoc: [],
+                  name,
+                  value,
+                  ...(sourceType(decl.type)
+                      ? { typeAnnotation: sourceType(decl.type) }
+                      : {}),
+              } satisfies ConstStatement)
+            : ({
+                  kind: "LetStatement",
+                  jsDoc: [],
+                  name,
+                  value,
+                  ...(sourceType(decl.type)
+                      ? { typeAnnotation: sourceType(decl.type) }
+                      : {}),
+              } satisfies LetStatement),
+        decl,
+        ctx,
+    );
 }
 
 function convertIf(node: ts.IfStatement, ctx: Ctx): IfStatement {
@@ -634,6 +784,9 @@ function convertDoWhile(node: ts.DoStatement, ctx: Ctx): Ast {
 }
 
 function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
+    const genericContext = genericParameterContextFromSyntax(
+        node.typeParameters,
+    );
     const heritage = node.heritageClauses?.find(
         (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
     );
@@ -644,37 +797,74 @@ function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
         jsDoc: [],
         name: node.name?.text ?? "default",
         superClass: superExpr ? convertExpression(superExpr, ctx) : null,
-        body: convertClassBody(node.members, ctx),
+        ...(heritage?.types[0]?.typeArguments
+            ? {
+                  superTypeArguments: heritage.types[0].typeArguments.map(
+                      (type) => typeFromSyntax(type, genericContext.bindings),
+                  ),
+              }
+            : {}),
+        ...(node.typeParameters?.length
+            ? { typeParameters: genericContext.typeParameters }
+            : {}),
+        ...(node.heritageClauses?.some(
+            (clause) => clause.token === ts.SyntaxKind.ImplementsKeyword,
+        )
+            ? {
+                  implementsTypes: node.heritageClauses
+                      .filter(
+                          (clause) =>
+                              clause.token === ts.SyntaxKind.ImplementsKeyword,
+                      )
+                      .flatMap((clause) =>
+                          clause.types.map((type) =>
+                              typeFromExpressionWithTypeArguments(
+                                  type,
+                                  genericContext.bindings,
+                              ),
+                          ),
+                      ),
+              }
+            : {}),
+        body: convertClassBody(node.members, ctx, genericContext.bindings),
     };
 }
 
 function convertInterface(node: ts.InterfaceDeclaration): InterfaceDeclaration {
+    const genericContext = genericParameterContextFromSyntax(
+        node.typeParameters,
+    );
     return {
         kind: "InterfaceDeclaration",
         jsDoc: [],
         name: node.name.text,
-        typeParameters:
-            node.typeParameters
-                ?.map((parameter) => parameter.getText())
-                .join(", ") ?? "",
+        typeParameters: genericContext.typeParameters,
         extends:
             node.heritageClauses?.flatMap((clause) =>
-                clause.types.map((type) => type.getText()),
+                clause.types.map((type) =>
+                    typeFromExpressionWithTypeArguments(
+                        type,
+                        genericContext.bindings,
+                    ),
+                ),
             ) ?? [],
-        members: node.members.map((member) => member.getText()),
+        members: typePropertiesFromSyntax(
+            node.members,
+            genericContext.bindings,
+        ),
     };
 }
 
 function convertTypeAlias(node: ts.TypeAliasDeclaration): TypeAliasDeclaration {
+    const genericContext = genericParameterContextFromSyntax(
+        node.typeParameters,
+    );
     return {
         kind: "TypeAliasDeclaration",
         jsDoc: [],
         name: node.name.text,
-        typeParameters:
-            node.typeParameters
-                ?.map((parameter) => parameter.getText())
-                .join(", ") ?? "",
-        type: node.type.getText(),
+        typeParameters: genericContext.typeParameters,
+        type: typeFromSyntax(node.type, genericContext.bindings),
     };
 }
 
@@ -870,6 +1060,7 @@ function convertFunctionDeclaration(
         isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
         name: node.name?.text ?? "default",
         parameters: parameters.names,
+        ...functionTypes(node, ctx),
         body: [
             ...parameters.prelude,
             ...convertStatements(node.body.statements, withFunction(ctx)),
@@ -1166,14 +1357,18 @@ function convertStatements(
                         );
                     }
                     out.push(
-                        withJsDoc(
-                            decorate(
-                                {
-                                    kind: "ExportDefaultStatement",
-                                    jsDoc: [],
-                                    value: declaration,
-                                },
+                        withNodeTypeInfo(
+                            withJsDoc(
+                                decorate(
+                                    {
+                                        kind: "ExportDefaultStatement",
+                                        jsDoc: [],
+                                        value: declaration,
+                                    },
+                                    statement,
+                                ),
                                 statement,
+                                ctx,
                             ),
                             statement,
                             ctx,
@@ -1181,8 +1376,12 @@ function convertStatements(
                     );
                 } else {
                     out.push(
-                        withJsDoc(
-                            decorate(exported, statement),
+                        withNodeTypeInfo(
+                            withJsDoc(
+                                decorate(exported, statement),
+                                statement,
+                                ctx,
+                            ),
                             statement,
                             ctx,
                         ),
@@ -1196,14 +1395,22 @@ function convertStatements(
             if (Array.isArray(converted)) {
                 if (converted.length > 0 && ts.isVariableStatement(statement)) {
                     out.push(
-                        withJsDoc(converted[0], statement, ctx),
+                        withNodeTypeInfo(
+                            withJsDoc(converted[0], statement, ctx),
+                            statement,
+                            ctx,
+                        ),
                         ...converted.slice(1),
                     );
                 } else {
                     out.push(...converted);
                 }
             } else {
-                const decorated = decorate(converted, statement);
+                const decorated = withNodeTypeInfo(
+                    decorate(converted, statement),
+                    statement,
+                    ctx,
+                );
                 out.push(
                     ts.isVariableStatement(statement) ||
                         ts.isFunctionDeclaration(statement) ||
@@ -1569,14 +1776,48 @@ function convertCall(node: ts.CallExpression, ctx: Ctx): Expression {
 }
 
 function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
+    const converted = withNodeTypeInfo(
+        convertExpressionNode(node, ctx),
+        node,
+        ctx,
+    );
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+        return {
+            ...converted,
+            typeScriptTypes: [
+                ...(converted.typeScriptTypes ?? []),
+                {
+                    kind: ts.isAsExpression(node) ? "as" : "satisfies",
+                    type: typeFromSyntax(node.type),
+                },
+            ],
+        };
+    }
+    if (ts.isTypeAssertionExpression(node)) {
+        return {
+            ...converted,
+            typeScriptTypes: [
+                ...(converted.typeScriptTypes ?? []),
+                { kind: "assertion", type: typeFromSyntax(node.type) },
+            ],
+        };
+    }
+    if (ts.isNonNullExpression(node)) {
+        return {
+            ...converted,
+            typeScriptTypes: [
+                ...(converted.typeScriptTypes ?? []),
+                { kind: "nonNull" },
+            ],
+        };
+    }
+    return converted;
+}
+
+function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     if (ts.isParenthesizedExpression(node))
         return convertExpression(node.expression, ctx);
-    if (
-        ts.isAsExpression(node) ||
-        ts.isSatisfiesExpression(node) ||
-        ts.isTypeAssertionExpression(node) ||
-        ts.isNonNullExpression(node)
-    ) {
+    if (isTypeSyntaxExpression(node)) {
         return convertExpression(node.expression, ctx);
     }
 
@@ -1769,6 +2010,7 @@ function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
                     name: nameNode.text,
                     isAsync: modifierNamed(prop, ts.SyntaxKind.AsyncKeyword),
                     parameters: parameters.names,
+                    ...functionTypes(prop, ctx),
                     body: [
                         ...parameters.prelude,
                         ...convertStatements(
@@ -1878,6 +2120,7 @@ function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
             kind: "ArrowFunctionExpression",
             isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
             parameters: parameters.names,
+            ...functionTypes(node, ctx),
             body,
         };
     }
@@ -1890,13 +2133,6 @@ function parseSource(
     fileName: string,
     scriptKind: ts.ScriptKind,
 ): Result<Program> {
-    const sourceFile = ts.createSourceFile(
-        fileName,
-        input,
-        ts.ScriptTarget.Latest,
-        true,
-        scriptKind,
-    );
     try {
         const diagnostic = ts.transpileModule(input, {
             fileName,
@@ -1921,9 +2157,59 @@ function parseSource(
             };
         }
 
+        const inferTypes =
+            scriptKind === ts.ScriptKind.JS || scriptKind === ts.ScriptKind.JSX;
+        let sourceFile = ts.createSourceFile(
+            fileName,
+            input,
+            ts.ScriptTarget.Latest,
+            true,
+            scriptKind,
+        );
+        let typeChecker: ts.TypeChecker | undefined;
+        if (inferTypes) {
+            const absoluteFileName = ts.sys.resolvePath(fileName);
+            const compilerOptions: ts.CompilerOptions = {
+                allowJs: true,
+                checkJs: true,
+                noEmit: true,
+                skipLibCheck: true,
+                target: ts.ScriptTarget.Latest,
+                jsx: ts.JsxEmit.Preserve,
+            };
+            const host = ts.createCompilerHost(compilerOptions);
+            const getSourceFile = host.getSourceFile.bind(host);
+            const fileExists = host.fileExists.bind(host);
+            const readFile = host.readFile.bind(host);
+            host.getSourceFile = (name, languageVersion, onError, createNew) =>
+                ts.sys.resolvePath(name) === absoluteFileName
+                    ? ts.createSourceFile(
+                          name,
+                          input,
+                          languageVersion,
+                          true,
+                          scriptKind,
+                      )
+                    : getSourceFile(name, languageVersion, onError, createNew);
+            host.fileExists = (name) =>
+                ts.sys.resolvePath(name) === absoluteFileName ||
+                fileExists(name);
+            host.readFile = (name) =>
+                ts.sys.resolvePath(name) === absoluteFileName
+                    ? input
+                    : readFile(name);
+            const compilerProgram = ts.createProgram(
+                [absoluteFileName],
+                compilerOptions,
+                host,
+            );
+            sourceFile =
+                compilerProgram.getSourceFile(absoluteFileName) ?? sourceFile;
+            typeChecker = compilerProgram.getTypeChecker();
+        }
         const statements = convertStatements(
             sourceFile.statements,
-            rootCtx(sourceFile),
+            rootCtx(sourceFile, typeChecker, inferTypes),
         );
 
         const program: Program = [];

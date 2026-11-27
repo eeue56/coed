@@ -19,7 +19,12 @@ import {
     isExpression,
     isJsNode,
     type Expression,
+    type FunctionTypeParameter,
     type JsNode,
+    type TypeNode,
+    type TypeRecordProperty,
+    type TypeScriptType,
+    type TupleTypeElement,
     type ObjectExpression,
     type Program,
 } from "./types.ts";
@@ -52,6 +57,14 @@ type PathValue =
     | Program
     | JsNode
     | ObjectExpression["properties"]
+    | TypeNode
+    | TypeScriptType
+    | TypeRecordProperty
+    | TypeNode[]
+    | TypeScriptType[]
+    | TypeRecordProperty[]
+    | FunctionTypeParameter
+    | TupleTypeElement
     | PrimitiveValue;
 
 const KIND_LABELS: Record<string, string> = {
@@ -126,7 +139,7 @@ function getNodeField(node: JsNode, field: string): PathValue | null {
         return null;
     }
 
-    return node[field as keyof JsNode];
+    return node[field as keyof JsNode] ?? null;
 }
 
 function parsePath(path: string): PathSegment[] {
@@ -191,11 +204,18 @@ function resolveSegment(
             return value[segment.index];
         }
         case "FieldPathSegment": {
-            if (!isJsNode(value)) {
-                return null;
+            if (isJsNode(value)) return getNodeField(value, segment.field);
+            if (
+                typeof value === "object" &&
+                value !== null &&
+                !Array.isArray(value) &&
+                segment.field in value
+            ) {
+                return (value as Record<string, unknown>)[
+                    segment.field
+                ] as PathValue;
             }
-
-            return getNodeField(value, segment.field);
+            return null;
         }
         case "PropertyMapPathSegment": {
             if (isJsNode(value)) {

@@ -1,3 +1,12 @@
+import { renderType, renderTypeParameter } from "./generate/type.ts";
+import {
+    prepareProgramForJavaScript,
+    prepareProgramForTypeScript,
+} from "./generate/utils/prepare.ts";
+import {
+    requiresTranspile,
+    transpileProgram,
+} from "./generate/utils/transpile.ts";
 import {
     isExpression,
     type Ast,
@@ -140,7 +149,7 @@ function shouldMultilineArray(
     );
 }
 
-export function generateExpression(expression: Expression, level = 0): string {
+function generateExpressionContent(expression: Expression, level = 0): string {
     switch (expression.kind) {
         case "NumberExpression":
             return `${expression.value}`;
@@ -268,7 +277,11 @@ export function generateExpression(expression: Expression, level = 0): string {
                 expression.memberKind === "method"
                     ? ""
                     : `${expression.memberKind} `;
-            return `${asyncPrefix}${accessor}${expression.name}(${expression.parameters.join(", ")}) ${generateBlock(expression.body, level)}`;
+            const typeParameters = expression.typeParameters?.length
+                ? `<${expression.typeParameters.map(renderTypeParameter).join(", ")}>`
+                : "";
+            const returnType = expression.returnTypeAnnotation;
+            return `${asyncPrefix}${accessor}${expression.name}${typeParameters}(${expression.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(expression.body, level)}`;
         }
         case "NegationExpression": {
             return `!${generateExpression(expression.value, level)}`;
@@ -282,11 +295,16 @@ export function generateExpression(expression: Expression, level = 0): string {
         case "ArrowFunctionExpression": {
             const parameters = expression.parameters.join(", ");
             const asyncPrefix = expression.isAsync ? "async " : "";
+            const typeParameters = expression.typeParameters?.length
+                ? `<${expression.typeParameters.map(renderTypeParameter).join(", ")}>`
+                : "";
+            const returnType = expression.returnTypeAnnotation;
+            const signature = `${typeParameters}(${parameters})${returnType ? `: ${renderType(returnType)}` : ""}`;
             if (Array.isArray(expression.body)) {
-                return `${asyncPrefix}(${parameters}) => ${generateBlock(expression.body, 0)}`;
+                return `${asyncPrefix}${signature} => ${generateBlock(expression.body, 0)}`;
             }
 
-            return `${asyncPrefix}(${parameters}) => ${generateExpression(expression.body, level)}`;
+            return `${asyncPrefix}${signature} => ${generateExpression(expression.body, level)}`;
         }
         case "ThisExpression": {
             return `this`;
@@ -349,8 +367,10 @@ export function generateExpression(expression: Expression, level = 0): string {
                 case "StringLiteralExpression": {
                     return `${parent}[${generateExpression(expression.property, level)}]`;
                 }
+                default: {
+                    return `${parent}[${generateExpression(expression.property, level)}]`;
+                }
             }
-            break;
         }
         case "ObjectMethodCallExpression": {
             const parent = generateExpression(expression.object, level);
@@ -365,8 +385,10 @@ export function generateExpression(expression: Expression, level = 0): string {
                 case "StringLiteralExpression": {
                     return `${parent}[${generateExpression(expression.method, level)}](${args})`;
                 }
+                default: {
+                    return `${parent}[${generateExpression(expression.method, level)}](${args})`;
+                }
             }
-            break;
         }
         case "ArrayAccessExpression": {
             return `${generateExpression(expression.array, level)}[${generateExpression(expression.index, level)}]`;
@@ -392,11 +414,25 @@ export function generateExpression(expression: Expression, level = 0): string {
     }
 }
 
-function generateWithJsDoc(
-    ast: Ast,
-    level: number,
-    generated: string,
-): string {
+export function generateExpression(expression: Expression, level = 0): string {
+    return (expression.typeScriptTypes ?? []).reduce(
+        (generated, type) => {
+            switch (type.kind) {
+                case "as":
+                    return `${generated} as ${renderType(type.type)}`;
+                case "assertion":
+                    return `<${renderType(type.type)}>${generated}`;
+                case "satisfies":
+                    return `${generated} satisfies ${renderType(type.type)}`;
+                case "nonNull":
+                    return `${generated}!`;
+            }
+        },
+        generateExpressionContent(expression, level),
+    );
+}
+
+function generateWithJsDoc(ast: Ast, level: number, generated: string): string {
     if (!("jsDoc" in ast) || ast.jsDoc.length === 0) return generated;
     return `${ast.jsDoc.map((comment) => indent(level, comment)).join("\n")}\n${generated}`;
 }
@@ -408,9 +444,12 @@ export function generateAST(ast: Ast, level: number): string {
 function generateAstContent(ast: Ast, level: number): string {
     switch (ast.kind) {
         case "LetStatement": {
+            const typeAnnotation = ast.typeAnnotation
+                ? `: ${renderType(ast.typeAnnotation)}`
+                : "";
             return indent(
                 level,
-                `let ${ast.name} = ${generateExpression(ast.value)};`,
+                `let ${ast.name}${typeAnnotation} = ${generateExpression(ast.value)};`,
             );
         }
         case "LetListStatement": {
@@ -475,31 +514,65 @@ function generateAstContent(ast: Ast, level: number): string {
             );
         }
         case "FunctionDeclaration": {
+            if (ast.variableDeclarationKind) {
+                const declarationType = ast.variableTypeAnnotation
+                    ? `: ${renderType(ast.variableTypeAnnotation)}`
+                    : "";
+                const typeParameters = ast.typeParameters?.length
+                    ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
+                    : "";
+                const returnType = ast.returnTypeAnnotation
+                    ? `: ${renderType(ast.returnTypeAnnotation)}`
+                    : "";
+                const parameters = `(${ast.parameters.join(", ")})${returnType}`;
+                const value = ast.variableIsArrowFunction
+                    ? `${ast.isAsync ? "async " : ""}${typeParameters}${parameters} => ${generateBlock(ast.body, level)}`
+                    : `${ast.isAsync ? "async " : ""}function ${ast.name}${typeParameters}${parameters} ${generateBlock(ast.body, level)}`;
+                return indent(
+                    level,
+                    `${ast.variableDeclarationKind} ${ast.name}${declarationType} = ${value};`,
+                );
+            }
             const asyncPrefix = ast.isAsync ? "async " : "";
+            const returnType = ast.returnTypeAnnotation;
+            const typeParameters = ast.typeParameters?.length
+                ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
+                : "";
             return indent(
                 level,
-                `${asyncPrefix}function ${ast.name}(${ast.parameters.join(", ")}) ${generateBlock(ast.body, level)}`,
+                `${asyncPrefix}function ${ast.name}${typeParameters}(${ast.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(ast.body, level)}`,
             );
         }
         case "ClassDeclaration": {
+            const typeParameters = ast.typeParameters?.length
+                ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
+                : "";
             const superClassPart = ast.superClass
-                ? ` extends ${generateExpression(ast.superClass)}`
+                ? ` extends ${generateExpression(ast.superClass)}${ast.superTypeArguments ? `<${ast.superTypeArguments.map(renderType).join(", ")}>` : ""}`
+                : "";
+            const implementsPart = ast.implementsTypes?.length
+                ? ` implements ${ast.implementsTypes.map(renderType).join(", ")}`
                 : "";
             return indent(
                 level,
-                `class ${ast.name}${superClassPart} ${generateClassBody(ast.body, level)}`,
+                `class ${ast.name}${typeParameters}${superClassPart}${implementsPart} ${generateClassBody(ast.body, level)}`,
             );
         }
         case "InterfaceDeclaration": {
-            const typeParameters = ast.typeParameters
-                ? `<${ast.typeParameters}>`
+            const typeParameters = ast.typeParameters.length
+                ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
                 : "";
             const extendsPart =
                 ast.extends.length > 0
-                    ? ` extends ${ast.extends.join(", ")}`
+                    ? ` extends ${ast.extends.map(renderType).join(", ")}`
                     : "";
             const members = ast.members
-                .map((member) => indent(level + 1, member))
+                .map((member) =>
+                    indent(
+                        level + 1,
+                        `${member.readonly ? "readonly " : ""}${member.name}${member.optional ? "?" : ""}: ${renderType(member.type)};`,
+                    ),
+                )
                 .join("\n");
             return indent(
                 level,
@@ -507,12 +580,12 @@ function generateAstContent(ast: Ast, level: number): string {
             );
         }
         case "TypeAliasDeclaration": {
-            const typeParameters = ast.typeParameters
-                ? `<${ast.typeParameters}>`
+            const typeParameters = ast.typeParameters.length
+                ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
                 : "";
             return indent(
                 level,
-                `type ${ast.name}${typeParameters} = ${ast.type};`,
+                `type ${ast.name}${typeParameters} = ${renderType(ast.type)};`,
             );
         }
         case "EnumDeclaration": {
@@ -537,9 +610,12 @@ function generateAstContent(ast: Ast, level: number): string {
             return `${decorators}\n${generateAST(ast.declaration, level)}`;
         }
         case "ConstStatement": {
+            const typeAnnotation = ast.typeAnnotation
+                ? `: ${renderType(ast.typeAnnotation)}`
+                : "";
             return indent(
                 level,
-                `const ${ast.name} = ${generateExpression(ast.value)};`,
+                `const ${ast.name}${typeAnnotation} = ${generateExpression(ast.value)};`,
             );
         }
         case "ReturnStatement": {
@@ -645,7 +721,7 @@ function generateAstContent(ast: Ast, level: number): string {
     }
 }
 
-export function generateProgram(program: Program): string {
+function generateProgramContent(program: Program): string {
     return program
         .map((node) => {
             if (isExpression(node)) {
@@ -656,5 +732,21 @@ export function generateProgram(program: Program): string {
             }
             return generateAST(node, 0);
         })
+        .filter((generated) => generated.length > 0)
         .join("\n\n");
+}
+
+export function generateTypeScriptProgram(program: Program): string {
+    return generateProgramContent(prepareProgramForTypeScript(program));
+}
+
+export function generateProgram(program: Program): string {
+    const javascriptProgram = prepareProgramForJavaScript(program);
+    const generated = generateProgramContent(javascriptProgram);
+
+    if (!requiresTranspile(javascriptProgram)) {
+        return generated;
+    }
+
+    return transpileProgram(generated);
 }

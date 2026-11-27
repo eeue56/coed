@@ -4,7 +4,9 @@ coed supports a subset of JavaScript to convert into a tree.
 
 When a JavaScript feature is not supported in the subset, it will either be converted to an approved feature, or a specific error will be given detailing what to do instead.
 
-Parsing uses the TypeScript compiler frontend, then converts supported syntax into Coed's smaller AST. `javascript.parse(source)` uses TypeScript syntax; `javascript.parseTypeScript(source, fileName)` selects `.ts`, `.tsx`, `.js`, or `.jsx` grammar from the filename. Compiler syntax errors and unsupported Coed constructs include source locations.
+Parsing uses the TypeScript compiler frontend, then converts supported syntax into Coed's smaller AST. `javascript.parse(source)` uses TypeScript syntax; `javascript.parseTypeScript(source, fileName)` selects `.ts`, `.tsx`, `.js`, or `.jsx` grammar from the filename. TypeScript inputs retain explicit types but are not semantically type-checked. JavaScript files are analyzed with the TypeScript checker and carry inferred types as structured `TypeNode` values where available. Generic parameters are normalized to lowercase alphabetic names (`a`, `b`, ...), with references renamed consistently. Compiler syntax errors and unsupported Coed constructs include source locations.
+
+`javascript.generate(program)` emits JavaScript, removing type annotations and type-only declarations. `javascript.generateTypeScript(program)` emits TypeScript, preserving explicit annotations and using inferred JavaScript types where available.
 
 ### Transformations
 
@@ -15,7 +17,7 @@ Some accepted input is normalized into canonical subset nodes:
 - `while (condition) { ... }` becomes a synthetic `for` loop
 - `const name = (args) => expr;` becomes a named `function` declaration
 - `let name = () => { ... };` becomes a named `function` declaration
-- Type annotations, generic parameter declarations, and type assertions are erased from executable nodes
+- Type annotations, generic parameter declarations, and type assertions are retained in the AST
 - `interface`, `type`, and `enum` declarations are retained as TypeScript-specific Coed nodes
 - Class members not represented by the JavaScript AST, such as fields and decorated methods, retain their TypeScript source text
 - JSDoc-style comments preceding declarations are retained in their `jsDoc` arrays and regenerated with the declaration; declarations without JSDoc have an empty array, and other comments are not retained
@@ -83,6 +85,7 @@ Some accepted input is normalized into canonical subset nodes:
 - Explicitly rejected:
     - `with`, optional chaining, destructuring, JSX expressions, and syntax without a corresponding Coed AST shape
     - Namespace imports, aliased imports/exports, and re-exports
-- Interfaces, type aliases, and enum initializer/type fragments are retained as source text where Coed has no dedicated type-expression AST
+- Interfaces and type aliases are represented with structured type nodes: enum initializers and unsupported class members are retained as source text
 - Decorated classes are represented by a wrapper node; decorated class members are retained as source text
-- A successful parse does not perform TypeScript type checking or module resolution
+- JavaScript inference uses TypeScript's checker with the current source file and its resolvable imports; it does not load a project's `tsconfig.json`
+- Inferred types may be broad (for example `any`) when JavaScript provides insufficient information

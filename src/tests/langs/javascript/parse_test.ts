@@ -831,7 +831,7 @@ export function testParseClassDeclarationWithSuperClass() {
     });
 }
 
-export function testParseStripsTypeAnnotations() {
+export function testParseKeepsTypeAnnotations() {
     assert.deepStrictEqual(
         parse(
             "let retryCount: number = 3; const isReady: boolean = true; function formatName(name: string, count: number): string { return name; } const scale = (value: number): number => value; let finalName = value as string;",
@@ -843,12 +843,14 @@ export function testParseStripsTypeAnnotations() {
                     kind: "LetStatement",
                     jsDoc: [],
                     name: "retryCount",
+                    typeAnnotation: { kind: "PrimitiveType", name: "number" },
                     value: { kind: "NumberExpression", value: 3 },
                 },
                 {
                     kind: "ConstStatement",
                     jsDoc: [],
                     name: "isReady",
+                    typeAnnotation: { kind: "PrimitiveType", name: "boolean" },
                     value: { kind: "BooleanExpression", value: true },
                 },
                 {
@@ -857,6 +859,14 @@ export function testParseStripsTypeAnnotations() {
                     name: "formatName",
                     isAsync: false,
                     parameters: ["name", "count"],
+                    parameterTypeAnnotations: [
+                        { kind: "PrimitiveType", name: "string" },
+                        { kind: "PrimitiveType", name: "number" },
+                    ],
+                    returnTypeAnnotation: {
+                        kind: "PrimitiveType",
+                        name: "string",
+                    },
                     body: [
                         {
                             kind: "ReturnStatement",
@@ -873,6 +883,13 @@ export function testParseStripsTypeAnnotations() {
                     name: "scale",
                     isAsync: false,
                     parameters: ["value"],
+                    parameterTypeAnnotations: [
+                        { kind: "PrimitiveType", name: "number" },
+                    ],
+                    returnTypeAnnotation: {
+                        kind: "PrimitiveType",
+                        name: "number",
+                    },
                     body: [
                         {
                             kind: "LetStatement",
@@ -892,6 +909,15 @@ export function testParseStripsTypeAnnotations() {
                     value: {
                         kind: "NameLookupExpression",
                         name: "value",
+                        typeScriptTypes: [
+                            {
+                                kind: "as",
+                                type: {
+                                    kind: "PrimitiveType",
+                                    name: "string",
+                                },
+                            },
+                        ],
                     },
                 },
             ],
@@ -899,10 +925,16 @@ export function testParseStripsTypeAnnotations() {
     );
 }
 
-export function testParseStripsAsTypeAssertionsInExpressions() {
+export function testParseKeepsAsTypeAssertionsInExpressions() {
     assert.deepStrictEqual(expectOk(parseExpression("(value as string)")), {
         kind: "NameLookupExpression",
         name: "value",
+        typeScriptTypes: [
+            {
+                kind: "as",
+                type: { kind: "PrimitiveType", name: "string" },
+            },
+        ],
     });
 }
 

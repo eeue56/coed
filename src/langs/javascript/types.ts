@@ -1,6 +1,110 @@
 export type NumberExpression = { kind: "NumberExpression"; value: number };
 
 export type StringExpression = { kind: "StringExpression"; value: string };
+
+export type PrimitiveType = {
+    kind: "PrimitiveType";
+    name: string;
+};
+
+export type FixedType = {
+    kind: "FixedType";
+    value: string | number | boolean | null;
+    source?: string;
+};
+
+export type TypeReference = {
+    kind: "TypeReference";
+    name: string;
+    typeArguments: TypeNode[];
+};
+
+export type GenericType = {
+    kind: "GenericType";
+    name: string;
+    constraint?: TypeNode;
+    defaultType?: TypeNode;
+};
+
+export type TypeRecordProperty = {
+    name: string;
+    type: TypeNode;
+    optional: boolean;
+    readonly: boolean;
+};
+
+export type TypeRecord = {
+    kind: "TypeRecord";
+    properties: TypeRecordProperty[];
+};
+
+export type Union = { kind: "Union"; types: TypeNode[] };
+export type Intersection = { kind: "Intersection"; types: TypeNode[] };
+export type ArrayType = { kind: "ArrayType"; elementType: TypeNode };
+export type TupleTypeElement = {
+    type: TypeNode;
+    name?: string;
+    optional: boolean;
+    rest: boolean;
+};
+export type TupleType = {
+    kind: "TupleType";
+    elements: TupleTypeElement[];
+};
+export type FunctionTypeParameter = {
+    name: string;
+    type: TypeNode;
+    optional: boolean;
+    rest: boolean;
+};
+export type FunctionType = {
+    kind: "FunctionType";
+    parameters: FunctionTypeParameter[];
+    returnType: TypeNode;
+    typeParameters: GenericType[];
+};
+export type TypeOperator = {
+    kind: "TypeOperator";
+    operator: string;
+    type: TypeNode;
+};
+export type IndexedAccessType = {
+    kind: "IndexedAccessType";
+    objectType: TypeNode;
+    indexType: TypeNode;
+};
+export type ConditionalType = {
+    kind: "ConditionalType";
+    checkType: TypeNode;
+    extendsType: TypeNode;
+    trueType: TypeNode;
+    falseType: TypeNode;
+};
+export type OpaqueType = { kind: "OpaqueType"; source: string };
+
+export type TypeNode =
+    | PrimitiveType
+    | FixedType
+    | TypeReference
+    | GenericType
+    | TypeRecord
+    | Union
+    | Intersection
+    | ArrayType
+    | TupleType
+    | FunctionType
+    | TypeOperator
+    | IndexedAccessType
+    | ConditionalType
+    | OpaqueType;
+
+export type TypeScriptType =
+    | { kind: "nonNull" }
+    | {
+          kind: "as" | "assertion" | "satisfies";
+          type: TypeNode;
+      };
+
 export type StringLiteralExpression = {
     kind: "StringLiteralExpression";
     values: Expression[];
@@ -110,13 +214,16 @@ export type ObjectMemberExpression = {
     name: string;
     isAsync: boolean;
     parameters: string[];
+    parameterTypeAnnotations?: (TypeNode | null)[];
+    parameterInferredTypes?: (TypeNode | null)[];
+    returnTypeAnnotation?: TypeNode;
+    returnInferredType?: TypeNode;
+    typeParameters?: GenericType[];
     body: Ast[];
 };
 
 export type AssignmentTarget =
-    | NameLookupExpression
-    | ObjectPropertyExpression
-    | ArrayAccessExpression;
+    NameLookupExpression | ObjectPropertyExpression | ArrayAccessExpression;
 
 export type AssignmentExpression = {
     kind: "AssignmentExpression";
@@ -128,6 +235,11 @@ export type ArrowFunctionExpression = {
     kind: "ArrowFunctionExpression";
     isAsync: boolean;
     parameters: string[];
+    parameterTypeAnnotations?: (TypeNode | null)[];
+    parameterInferredTypes?: (TypeNode | null)[];
+    returnTypeAnnotation?: TypeNode;
+    returnInferredType?: TypeNode;
+    typeParameters?: GenericType[];
     body: Ast[] | Expression;
 };
 
@@ -318,7 +430,7 @@ export type OrExpression = {
 export type NullExpression = { kind: "NullExpression" };
 export type BooleanExpression = { kind: "BooleanExpression"; value: boolean };
 
-export type Expression =
+export type Expression = (
     | NumberExpression
     | StringExpression
     | ArrayExpression
@@ -372,7 +484,9 @@ export type Expression =
     | MultiplicationExpression
     | DivisionExpression
     | AndExpression
-    | OrExpression;
+    | OrExpression
+) &
+    NodeTypeInfo;
 
 export type JsDoc = {
     jsDoc: string[];
@@ -382,17 +496,20 @@ export type LetStatement = JsDoc & {
     kind: "LetStatement";
     name: string;
     value: Expression;
+    typeAnnotation?: TypeNode;
 };
 
 export type LetListStatement = JsDoc & {
     kind: "LetListStatement";
     names: string[];
+    typeAnnotations?: (TypeNode | null)[];
 };
 
 export type ConstStatement = JsDoc & {
     kind: "ConstStatement";
     name: string;
     value: Expression;
+    typeAnnotation?: TypeNode;
 };
 
 export type IfStatement = {
@@ -437,6 +554,14 @@ export type FunctionDeclaration = JsDoc & {
     isAsync: boolean;
     name: string;
     parameters: string[];
+    parameterTypeAnnotations?: (TypeNode | null)[];
+    parameterInferredTypes?: (TypeNode | null)[];
+    returnTypeAnnotation?: TypeNode;
+    returnInferredType?: TypeNode;
+    typeParameters?: GenericType[];
+    variableDeclarationKind?: "let" | "const";
+    variableTypeAnnotation?: TypeNode;
+    variableIsArrowFunction?: boolean;
     body: Ast[];
 };
 
@@ -444,22 +569,25 @@ export type ClassDeclaration = JsDoc & {
     kind: "ClassDeclaration";
     name: string;
     superClass: Expression | null;
+    superTypeArguments?: TypeNode[];
+    typeParameters?: GenericType[];
+    implementsTypes?: TypeNode[];
     body: Ast[];
 };
 
 export type InterfaceDeclaration = JsDoc & {
     kind: "InterfaceDeclaration";
     name: string;
-    typeParameters: string;
-    extends: string[];
-    members: string[];
+    typeParameters: GenericType[];
+    extends: TypeNode[];
+    members: TypeRecordProperty[];
 };
 
 export type TypeAliasDeclaration = JsDoc & {
     kind: "TypeAliasDeclaration";
     name: string;
-    typeParameters: string;
-    type: string;
+    typeParameters: GenericType[];
+    type: TypeNode;
 };
 
 export type EnumMember = {
@@ -574,7 +702,13 @@ export type LineTerminatedExpression = {
     expressions: Expression[];
 };
 
-export type Ast =
+export type NodeTypeInfo = {
+    typeAnnotation?: TypeNode;
+    inferredType?: TypeNode;
+    typeScriptTypes?: TypeScriptType[];
+};
+
+export type Ast = (
     | LetStatement
     | LetListStatement
     | IfStatement
@@ -600,7 +734,9 @@ export type Ast =
     | ExportNamedStatement
     | ExportFromStatement
     | ExportDefaultStatement
-    | LineTerminatedExpression;
+    | LineTerminatedExpression
+) &
+    NodeTypeInfo;
 
 export function isExpression(node: unknown): node is Expression {
     if (
@@ -670,8 +806,6 @@ export function isExpression(node: unknown): node is Expression {
         case "OrExpression":
             return true;
     }
-
-    return false;
 }
 
 export function isAst(node: unknown): node is Ast {

@@ -1,6 +1,7 @@
 import { appendInlineMapPath, appendPath } from "../diffs/diffPath.ts";
 import type { Diff } from "../types.ts";
 import type { JsNode } from "./types.ts";
+import { isRecord } from "./utils.ts";
 
 function isSameValue(left: unknown, right: unknown): boolean {
     if (left === right) {
@@ -54,10 +55,6 @@ function isSameValue(left: unknown, right: unknown): boolean {
     }
 
     return true;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isPropertyMap(value: unknown): value is Record<string, unknown> {

@@ -193,6 +193,7 @@ export function testParseTypeScriptDeclarationJsDoc() {
             name: "count",
             value: { kind: "NumberExpression", value: 1 },
             jsDoc: ["/** Count. */"],
+            typeAnnotation: { kind: "PrimitiveType", name: "number" },
         },
     ]);
     assert.strictEqual(

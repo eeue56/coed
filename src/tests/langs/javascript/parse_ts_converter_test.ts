@@ -1,12 +1,9 @@
-/**
- * Spike test: validates the TypeScript-compiler-based converter
- * (tsConverter.ts) against representative cases from parse_test.ts.
- *
- * Not wired into the real `javascript` language yet — see parse_test.ts
- * for the authoritative behavior of the current hand-rolled parser.
- */
+/** Tests the compiler-backed JavaScript and TypeScript parser. */
 import * as assert from "assert";
-import { generateProgram } from "../../../langs/javascript/generate.ts";
+import {
+    generateProgram,
+    generateTypeScriptProgram,
+} from "../../../langs/javascript/generate.ts";
 import { javascript } from "../../../langs/javascript/index.ts";
 import {
     parse,
@@ -830,7 +827,7 @@ export function testTsParseClassDeclarationWithSuperClass() {
     });
 }
 
-export function testTsParseStripsTypeAnnotations() {
+export function testTsParseKeepsTypeAnnotations() {
     assert.deepStrictEqual(
         parse(
             "let retryCount: number = 3; const isReady: boolean = true; function formatName(name: string, count: number): string { return name; } const scale = (value: number): number => value; let finalName = value as string;",
@@ -842,12 +839,14 @@ export function testTsParseStripsTypeAnnotations() {
                     kind: "LetStatement",
                     jsDoc: [],
                     name: "retryCount",
+                    typeAnnotation: { kind: "PrimitiveType", name: "number" },
                     value: { kind: "NumberExpression", value: 3 },
                 },
                 {
                     kind: "ConstStatement",
                     jsDoc: [],
                     name: "isReady",
+                    typeAnnotation: { kind: "PrimitiveType", name: "boolean" },
                     value: { kind: "BooleanExpression", value: true },
                 },
                 {
@@ -856,6 +855,14 @@ export function testTsParseStripsTypeAnnotations() {
                     name: "formatName",
                     isAsync: false,
                     parameters: ["name", "count"],
+                    parameterTypeAnnotations: [
+                        { kind: "PrimitiveType", name: "string" },
+                        { kind: "PrimitiveType", name: "number" },
+                    ],
+                    returnTypeAnnotation: {
+                        kind: "PrimitiveType",
+                        name: "string",
+                    },
                     body: [
                         {
                             kind: "ReturnStatement",
@@ -872,6 +879,13 @@ export function testTsParseStripsTypeAnnotations() {
                     name: "scale",
                     isAsync: false,
                     parameters: ["value"],
+                    parameterTypeAnnotations: [
+                        { kind: "PrimitiveType", name: "number" },
+                    ],
+                    returnTypeAnnotation: {
+                        kind: "PrimitiveType",
+                        name: "number",
+                    },
                     body: [
                         {
                             kind: "LetStatement",
@@ -888,7 +902,19 @@ export function testTsParseStripsTypeAnnotations() {
                     kind: "LetStatement",
                     jsDoc: [],
                     name: "finalName",
-                    value: { kind: "NameLookupExpression", name: "value" },
+                    value: {
+                        kind: "NameLookupExpression",
+                        name: "value",
+                        typeScriptTypes: [
+                            {
+                                kind: "as",
+                                type: {
+                                    kind: "PrimitiveType",
+                                    name: "string",
+                                },
+                            },
+                        ],
+                    },
                 },
             ],
         },
@@ -1054,16 +1080,47 @@ export function testTsParseTypeDeclarationsAndEnums() {
             kind: "TypeAliasDeclaration",
             jsDoc: [],
             name: "ApiResponse",
-            typeParameters: "T",
-            type: "{ data: T; error?: string }",
+            typeParameters: [{ kind: "GenericType", name: "a" }],
+            type: {
+                kind: "TypeRecord",
+                properties: [
+                    {
+                        name: "data",
+                        type: { kind: "GenericType", name: "a" },
+                        optional: false,
+                        readonly: false,
+                    },
+                    {
+                        name: "error",
+                        type: { kind: "PrimitiveType", name: "string" },
+                        optional: true,
+                        readonly: false,
+                    },
+                ],
+            },
         },
         {
             kind: "InterfaceDeclaration",
             jsDoc: [],
             name: "Result",
-            typeParameters: "T",
-            extends: ["ApiResponse<T>"],
-            members: ["ok: boolean;"],
+            typeParameters: [{ kind: "GenericType", name: "a" }],
+            extends: [
+                {
+                    kind: "TypeReference",
+                    name: "ApiResponse",
+                    typeArguments: [
+                        { kind: "GenericType", name: "a" },
+                    ],
+                },
+            ],
+            members: [
+                {
+                    name: "ok",
+                    type: { kind: "PrimitiveType", name: "boolean" },
+                    optional: false,
+                    readonly: false,
+                },
+            ],
         },
         {
             kind: "EnumDeclaration",
@@ -1077,13 +1134,208 @@ export function testTsParseTypeDeclarationsAndEnums() {
         },
     ]);
 
-    const generated = generateProgram(result);
+    const generated = generateTypeScriptProgram(result);
     assert.match(
         generated,
-        /type ApiResponse<T> = \{ data: T; error\?: string \};/,
+        /type ApiResponse<a> = \{ data: a; error\?: string; \};/,
     );
-    assert.match(generated, /interface Result<T> extends ApiResponse<T>/);
+    assert.match(generated, /interface Result<a> extends ApiResponse<a>/);
     assert.match(generated, /enum Status \{ Ready = 1, Done = "done" \}/);
+}
+
+export function testTypeAnnotationsAreKeptAndGeneratedAsTypeScript() {
+    const program = expectOk(
+        parse(
+            "function greet(name: string): string { return name; } const count: number = 1;",
+        ),
+    );
+    const [greet, count] = program;
+
+    if (greet.kind !== "FunctionDeclaration") {
+        throw new Error("Expected function declaration");
+    }
+    assert.deepStrictEqual(greet.parameterTypeAnnotations, [
+        { kind: "PrimitiveType", name: "string" },
+    ]);
+    assert.deepStrictEqual(greet.returnTypeAnnotation, {
+        kind: "PrimitiveType",
+        name: "string",
+    });
+    if (count.kind !== "ConstStatement") {
+        throw new Error("Expected const declaration");
+    }
+    assert.deepStrictEqual(count.typeAnnotation, {
+        kind: "PrimitiveType",
+        name: "number",
+    });
+
+    const typescript = generateTypeScriptProgram(program);
+    assert.match(typescript, /function greet\(name: string\): string/);
+    assert.match(typescript, /const count: number = 1;/);
+
+    const javascript = generateProgram(program);
+    assert.doesNotMatch(javascript, /: string|: number/);
+    assert.match(javascript, /function greet\(name\)/);
+    assert.match(javascript, /const count = 1;/);
+}
+
+export function testStructuredTypesPreserveUnionsAndLiteralTypes() {
+    const program = expectOk(
+        parse('type Status = "ready" | "done"; type HttpCode = 200;'),
+    );
+
+    assert.deepStrictEqual(program[0], {
+        kind: "TypeAliasDeclaration",
+        jsDoc: [],
+        name: "Status",
+        typeParameters: [],
+        type: {
+            kind: "Union",
+            types: [
+                {
+                    kind: "FixedType",
+                    value: "ready",
+                    source: '"ready"',
+                },
+                {
+                    kind: "FixedType",
+                    value: "done",
+                    source: '"done"',
+                },
+            ],
+        },
+    });
+    assert.deepStrictEqual(program[1], {
+        kind: "TypeAliasDeclaration",
+        jsDoc: [],
+        name: "HttpCode",
+        typeParameters: [],
+        type: {
+            kind: "FixedType",
+            value: 200,
+            source: "200",
+        },
+    });
+    assert.match(
+        generateTypeScriptProgram(program),
+        /type Status = "ready" \| "done";/,
+    );
+    assert.match(generateTypeScriptProgram(program), /type HttpCode = 200;/);
+}
+
+export function testGenericTypesUseLowercaseAlphabeticNames() {
+    const program = expectOk(
+        parse(
+            "type Pair<T extends string, U = number> = { first: T; second: U };",
+        ),
+    );
+
+    assert.deepStrictEqual(program[0], {
+        kind: "TypeAliasDeclaration",
+        jsDoc: [],
+        name: "Pair",
+        typeParameters: [
+            {
+                kind: "GenericType",
+                name: "a",
+                constraint: { kind: "PrimitiveType", name: "string" },
+            },
+            {
+                kind: "GenericType",
+                name: "b",
+                defaultType: { kind: "PrimitiveType", name: "number" },
+            },
+        ],
+        type: {
+            kind: "TypeRecord",
+            properties: [
+                {
+                    name: "first",
+                    type: { kind: "GenericType", name: "a" },
+                    optional: false,
+                    readonly: false,
+                },
+                {
+                    name: "second",
+                    type: { kind: "GenericType", name: "b" },
+                    optional: false,
+                    readonly: false,
+                },
+            ],
+        },
+    });
+    assert.match(
+        generateTypeScriptProgram(program),
+        /type Pair<a extends string, b = number> = \{ first: a; second: b; \};/,
+    );
+}
+
+export function testJavaScriptTypesAreInferredAndGeneratedAsTypeScript() {
+    const program = expectOk(
+        javascript.parseTypeScript(
+            "let count = 1;\n/** @param {number} value */\nfunction double(value) { return value * 2; }\ncount + 1;",
+            "input.js",
+        ),
+    );
+    const [count, double, sum] = program;
+
+    if (count.kind !== "LetStatement") {
+        throw new Error("Expected let declaration");
+    }
+    assert.deepStrictEqual(count.inferredType, {
+        kind: "PrimitiveType",
+        name: "number",
+    });
+    if (double.kind !== "FunctionDeclaration") {
+        throw new Error("Expected function declaration");
+    }
+    assert.deepStrictEqual(double.parameterInferredTypes, [
+        { kind: "PrimitiveType", name: "number" },
+    ]);
+    assert.deepStrictEqual(double.returnInferredType, {
+        kind: "PrimitiveType",
+        name: "number",
+    });
+    assert.strictEqual(sum.kind, "AdditionExpression");
+    assert.deepStrictEqual(sum.inferredType, {
+        kind: "PrimitiveType",
+        name: "number",
+    });
+    assert.match(
+        generateTypeScriptProgram(program),
+        /function double\(value: number\): number/,
+    );
+    assert.doesNotMatch(generateProgram(program), /: number/);
+}
+
+export function testTypeOnlyDeclarationsAreOmittedFromJavaScript() {
+    const program = expectOk(
+        parse(
+            'export type Identifier = string; export interface RecordLike { id: Identifier; } enum State { Ready = "ready" }',
+        ),
+    );
+
+    assert.match(generateTypeScriptProgram(program), /type Identifier = string/);
+    assert.match(generateTypeScriptProgram(program), /interface RecordLike/);
+    assert.match(generateProgram(program), /State/);
+    assert.doesNotMatch(generateProgram(program), /type Identifier|interface/);
+    assert.doesNotMatch(generateProgram(program), /enum State/);
+}
+
+export function testArrowAnnotationsAndGenericClassTypesAreKept() {
+    const program = expectOk(
+        parse(
+            "type BoxLike<T> = { value: T }; class Box<T> implements BoxLike<T> { value!: T; } const normalize: (value: string) => string = value => value;",
+        ),
+    );
+    const typescript = generateTypeScriptProgram(program);
+    assert.match(typescript, /class Box<a> implements BoxLike<a>/);
+    assert.match(typescript, /const normalize: \(value: string\) => string/);
+    assert.match(typescript, /value!: a;/);
+
+    const javascript = generateProgram(program);
+    assert.doesNotMatch(javascript, /type BoxLike|implements|: string|!: T/);
+    assert.match(javascript, /function normalize\(value\)/);
 }
 
 export function testTsParseDecoratorsAndClassMembers() {
@@ -1117,9 +1369,12 @@ export function testTsParseDecoratorsAndClassMembers() {
             },
         },
     ]);
-    assert.match(generateProgram(result), /@sealed\nclass Service/);
     assert.match(
-        generateProgram(result),
+        generateTypeScriptProgram(result),
+        /@sealed\nclass Service/,
+    );
+    assert.match(
+        generateTypeScriptProgram(result),
         /@trace\s+run\(@inject value: string\): void/,
     );
 }
@@ -1135,9 +1390,16 @@ export function testTsParseExportedTypeDeclarations() {
                     kind: "InterfaceDeclaration",
                     jsDoc: [],
                     name: "User",
-                    typeParameters: "",
+                    typeParameters: [],
                     extends: [],
-                    members: ["id: string;"],
+                    members: [
+                        {
+                            name: "id",
+                            type: { kind: "PrimitiveType", name: "string" },
+                            optional: false,
+                            readonly: false,
+                        },
+                    ],
                 },
             },
         ],
@@ -1171,27 +1433,56 @@ export function testTsLanguageApiParsesTypeScript() {
         kind: "InterfaceDeclaration",
         jsDoc: [],
         name: "User",
-        typeParameters: "",
+        typeParameters: [],
         extends: [],
-        members: ["id: string;"],
+        members: [
+            {
+                name: "id",
+                type: { kind: "PrimitiveType", name: "string" },
+                optional: false,
+                readonly: false,
+            },
+        ],
     });
     assert.deepStrictEqual(program[1], {
         kind: "ConstStatement",
         jsDoc: [],
         name: "user",
-        value: { kind: "NameLookupExpression", name: "source" },
+        typeAnnotation: {
+            kind: "TypeReference",
+            name: "User",
+            typeArguments: [],
+        },
+        value: {
+            kind: "NameLookupExpression",
+            name: "source",
+            typeScriptTypes: [{ kind: "nonNull" }],
+        },
     });
-    assert.match(javascript.generate(program), /interface User/);
+    assert.match(javascript.generateTypeScript(program), /interface User/);
 }
 
-export function testTsAssertionExpressionsAreErased() {
+export function testTsAssertionExpressionsAreKept() {
     assert.deepStrictEqual(expectOk(parseExpression("value! as string")), {
         kind: "NameLookupExpression",
         name: "value",
+        typeScriptTypes: [
+            { kind: "nonNull" },
+            {
+                kind: "as",
+                type: { kind: "PrimitiveType", name: "string" },
+            },
+        ],
     });
     assert.deepStrictEqual(expectOk(parseExpression("<string>value")), {
         kind: "NameLookupExpression",
         name: "value",
+        typeScriptTypes: [
+            {
+                kind: "assertion",
+                type: { kind: "PrimitiveType", name: "string" },
+            },
+        ],
     });
 }
 
@@ -1262,6 +1553,11 @@ export function testTsxParserUsesFilenameGrammar() {
             isAsync: false,
             name: "identity",
             parameters: ["value"],
+            parameterTypeAnnotations: [
+                { kind: "GenericType", name: "a" },
+            ],
+            returnTypeAnnotation: { kind: "GenericType", name: "a" },
+            typeParameters: [{ kind: "GenericType", name: "a" }],
             body: [
                 {
                     kind: "LetStatement",
@@ -1272,4 +1568,8 @@ export function testTsxParserUsesFilenameGrammar() {
             ],
         },
     ]);
+    assert.match(
+        javascript.generateTypeScript(result),
+        /function identity<a>\(value: a\): a/,
+    );
 }
