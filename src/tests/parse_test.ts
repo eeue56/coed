@@ -11,6 +11,7 @@ import {
     del,
     div,
     em,
+    flatRender,
     head,
     html,
     type HtmlNode,
@@ -36,6 +37,13 @@ import {
 import { circle, radialGradient, svg } from "../coed/svg.ts";
 import { parse } from "../langs/html/parse.ts";
 import type { Result } from "../langs/types.ts";
+
+export function testParseMultipleInlineStyles() {
+    const result = parse('<div style="color: red; background: url(data:image/png;base64,AAAA)"></div>');
+    if (result.kind === "Err") throw new Error(result.error);
+    const rendered = flatRender(result.value);
+    assert.ok(rendered.includes('style="color:red;background:url(data:image/png;base64,AAAA);"'), rendered);
+}
 
 export function testParseText() {
     const rawHtml = `<!doctype html><html><body>Hello world!</body></html>`;

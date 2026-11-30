@@ -26,7 +26,6 @@ import {
     type HighlightSpec,
     type ValueSnippetSpec,
 } from "../diffs/viewDiffShared.ts";
-import { escapeHtml } from "../helpers.ts";
 import type { Diff } from "../types.ts";
 
 type ParsedPath = {
@@ -475,7 +474,6 @@ function renderCode(
         highlight,
         codeClass,
         highlightClass,
-        escapeHtml,
     );
 }
 

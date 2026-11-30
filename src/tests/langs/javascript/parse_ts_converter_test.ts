@@ -203,6 +203,24 @@ export function testTsParseStringLiteralExpression() {
     });
 }
 
+export function testTemplateInterpolationIsAnExpression() {
+    assert.deepStrictEqual(
+        expectOk(parseExpression('`before ${fetch("x")} after`')),
+        {
+            kind: "StringLiteralExpression",
+            values: [
+                { kind: "StringExpression", value: "before " },
+                {
+                    kind: "FunctionCallExpression",
+                    functionName: "fetch",
+                    arguments: [{ kind: "StringExpression", value: "x" }],
+                },
+                { kind: "StringExpression", value: " after" },
+            ],
+        },
+    );
+}
+
 export function testTsParseBasicAddition() {
     assert.deepStrictEqual(expectOk(parse("1 + 2")), [
         {
@@ -1108,9 +1126,7 @@ export function testTsParseTypeDeclarationsAndEnums() {
                 {
                     kind: "TypeReference",
                     name: "ApiResponse",
-                    typeArguments: [
-                        { kind: "GenericType", name: "a" },
-                    ],
+                    typeArguments: [{ kind: "GenericType", name: "a" }],
                 },
             ],
             members: [
@@ -1315,7 +1331,10 @@ export function testTypeOnlyDeclarationsAreOmittedFromJavaScript() {
         ),
     );
 
-    assert.match(generateTypeScriptProgram(program), /type Identifier = string/);
+    assert.match(
+        generateTypeScriptProgram(program),
+        /type Identifier = string/,
+    );
     assert.match(generateTypeScriptProgram(program), /interface RecordLike/);
     assert.match(generateProgram(program), /State/);
     assert.doesNotMatch(generateProgram(program), /type Identifier|interface/);
@@ -1369,10 +1388,7 @@ export function testTsParseDecoratorsAndClassMembers() {
             },
         },
     ]);
-    assert.match(
-        generateTypeScriptProgram(result),
-        /@sealed\nclass Service/,
-    );
+    assert.match(generateTypeScriptProgram(result), /@sealed\nclass Service/);
     assert.match(
         generateTypeScriptProgram(result),
         /@trace\s+run\(@inject value: string\): void/,
@@ -1553,9 +1569,7 @@ export function testTsxParserUsesFilenameGrammar() {
             isAsync: false,
             name: "identity",
             parameters: ["value"],
-            parameterTypeAnnotations: [
-                { kind: "GenericType", name: "a" },
-            ],
+            parameterTypeAnnotations: [{ kind: "GenericType", name: "a" }],
             returnTypeAnnotation: { kind: "GenericType", name: "a" },
             typeParameters: [{ kind: "GenericType", name: "a" }],
             body: [

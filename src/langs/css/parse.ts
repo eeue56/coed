@@ -149,33 +149,70 @@ export function parseSelector(str: string): Selector {
 }
 
 export function parseDeclaration(str: string): Declaration {
-    if (str.includes("{")) {
-        const selector = parseSelector(str.split("{")[0].trim());
-        const declarations = str
-            .split("{")[1]
-            .split("}")[0]
-            .split(";")
-            .map((x) => x.trim())
-            .filter((x) => x.length > 0)
-            .map(parseDeclaration);
+    const brace = topLevelDelimiter(str, "{");
+    if (brace !== -1) {
+        const selector = parseSelector(str.slice(0, brace).trim());
+        const declarations = parseDeclarations(
+            str.slice(brace + 1, str.lastIndexOf("}")),
+        );
 
         return { kind: "Nested", selector, declarations };
     } else {
-        const [name, ...rest] = str.split(":");
+        const colon = topLevelDelimiter(str, ":");
         return {
             kind: "Property",
-            name: name.trim(),
-            value: rest.join(":").trim(),
+            name: (colon === -1 ? str : str.slice(0, colon)).trim(),
+            value: colon === -1 ? "" : str.slice(colon + 1).trim(),
         };
     }
 }
 
+function topLevelDelimiter(str: string, delimiter: string): number {
+    let quote = "";
+    let comment = false;
+    let depth = 0;
+    for (let index = 0; index < str.length; index++) {
+        const char = str[index];
+        const next = str[index + 1];
+        if (comment) {
+            if (char === "*" && next === "/") {
+                comment = false;
+                index++;
+            }
+        } else if (quote) {
+            if (char === "\\") index++;
+            else if (char === quote) quote = "";
+        } else if (char === "/" && next === "*") {
+            comment = true;
+            index++;
+        } else if (char === '"' || char === "'") {
+            quote = char;
+        } else if (char === "\\") {
+            index++;
+        } else if (depth === 0 && char === delimiter) {
+            return index;
+        } else if (char === "(" || char === "[" || char === "{") {
+            depth++;
+        } else if (char === ")" || char === "]" || char === "}") {
+            depth--;
+        }
+    }
+    return -1;
+}
+
 export function parseDeclarations(str: string): Declaration[] {
-    return str
-        .split(";")
-        .map((x) => x.trim())
-        .filter((x) => x.length > 0)
-        .map(parseDeclaration);
+    const declarations: Declaration[] = [];
+    let remaining = str;
+    while (remaining.length > 0) {
+        const delimiter = topLevelDelimiter(remaining, ";");
+        const segment = (
+            delimiter === -1 ? remaining : remaining.slice(0, delimiter)
+        ).trim();
+        if (segment) declarations.push(parseDeclaration(segment));
+        if (delimiter === -1) break;
+        remaining = remaining.slice(delimiter + 1);
+    }
+    return declarations;
 }
 
 type CssParserState = "ReadingSelector" | "ReadingBody";
@@ -188,7 +225,46 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
     let bracketDepth: number = 0;
     const blocks: CssBlock[] = [];
 
-    for (const char of css) {
+    let quote = "";
+    let comment = false;
+    for (let index = 0; index < css.length; index++) {
+        const char = css[index];
+        const next = css[index + 1];
+        if (comment) {
+            buffer.push(char);
+            if (char === "*" && next === "/") {
+                buffer.push(next);
+                index++;
+                comment = false;
+            }
+            continue;
+        }
+        if (quote) {
+            buffer.push(char);
+            if (char === "\\" && next !== undefined) {
+                buffer.push(next);
+                index++;
+            } else if (char === quote) {
+                quote = "";
+            }
+            continue;
+        }
+        if (char === "/" && next === "*") {
+            buffer.push(char, next);
+            index++;
+            comment = true;
+            continue;
+        }
+        if (char === '"' || char === "'") {
+            quote = char;
+            buffer.push(char);
+            continue;
+        }
+        if (char === "\\" && next !== undefined) {
+            buffer.push(char, next);
+            index++;
+            continue;
+        }
         switch (char) {
             case "{": {
                 if (state === "ReadingSelector") {

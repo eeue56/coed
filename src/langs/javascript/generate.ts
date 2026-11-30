@@ -25,6 +25,16 @@ function indent(level: number, str: string): string {
         .join("\n");
 }
 
+function identifierOrString(name: string): string {
+    return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)
+        ? name
+        : escapeScriptEndTag(JSON.stringify(name));
+}
+
+function escapeScriptEndTag(value: string): string {
+    return value.replace(/<\/script(?=[\t\n\f\r />])/gi, "\\u003c/script");
+}
+
 function shouldTerminateTopLevelExpression(expression: Expression): boolean {
     return (
         expression.kind === "FunctionCallExpression" ||
@@ -154,7 +164,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
         case "NumberExpression":
             return `${expression.value}`;
         case "StringExpression":
-            return `"${expression.value}"`;
+            return escapeScriptEndTag(JSON.stringify(expression.value));
         case "ArrayExpression": {
             if (expression.elements.length === 0) {
                 return "[]";
@@ -182,7 +192,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
                         value.kind === "ComputedPropertyExpression" ||
                         value.kind === "ObjectMemberExpression"
                             ? ""
-                            : `"${key}": `,
+                            : `${escapeScriptEndTag(JSON.stringify(key))}: `,
                     value: generateExpression(value, level + 1),
                 }),
             );
@@ -281,7 +291,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
                 ? `<${expression.typeParameters.map(renderTypeParameter).join(", ")}>`
                 : "";
             const returnType = expression.returnTypeAnnotation;
-            return `${asyncPrefix}${accessor}${expression.name}${typeParameters}(${expression.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(expression.body, level)}`;
+            return `${asyncPrefix}${accessor}${identifierOrString(expression.name)}${typeParameters}(${expression.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(expression.body, level)}`;
         }
         case "NegationExpression": {
             return `!${generateExpression(expression.value, level)}`;
@@ -337,7 +347,12 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             const values = expression.values
                 .map((value) => {
                     if (value.kind === "StringExpression") {
-                        return value.value;
+                        return escapeScriptEndTag(
+                            value.value
+                                .replaceAll("\\", "\\\\")
+                                .replaceAll("`", "\\`")
+                                .replaceAll("${", "\\${"),
+                        );
                     }
 
                     return `\${${generateExpression(value, level)}}`;
@@ -362,7 +377,10 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             const parent = generateExpression(expression.object, level);
             switch (expression.property.kind) {
                 case "NameLookupExpression": {
-                    return `${parent}.${generateExpression(expression.property, level)}`;
+                    const name = identifierOrString(expression.property.name);
+                    return name === expression.property.name
+                        ? `${parent}.${name}`
+                        : `${parent}[${name}]`;
                 }
                 case "StringLiteralExpression": {
                     return `${parent}[${generateExpression(expression.property, level)}]`;
@@ -380,7 +398,10 @@ function generateExpressionContent(expression: Expression, level = 0): string {
 
             switch (expression.method.kind) {
                 case "NameLookupExpression": {
-                    return `${parent}.${generateExpression(expression.method, level)}(${args})`;
+                    const name = identifierOrString(expression.method.name);
+                    return name === expression.method.name
+                        ? `${parent}.${name}(${args})`
+                        : `${parent}[${name}](${args})`;
                 }
                 case "StringLiteralExpression": {
                     return `${parent}[${generateExpression(expression.method, level)}](${args})`;

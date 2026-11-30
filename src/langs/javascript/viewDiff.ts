@@ -12,7 +12,6 @@ import {
     type HighlightSpec,
     type ValueSnippetSpec,
 } from "../diffs/viewDiffShared.ts";
-import { escapeHtml } from "../helpers.ts";
 import type { Diff, DiffNode } from "../types.ts";
 import { generateExpression, generateProgram } from "./generate.ts";
 import {
@@ -21,12 +20,12 @@ import {
     type Expression,
     type FunctionTypeParameter,
     type JsNode,
+    type ObjectExpression,
+    type Program,
+    type TupleTypeElement,
     type TypeNode,
     type TypeRecordProperty,
     type TypeScriptType,
-    type TupleTypeElement,
-    type ObjectExpression,
-    type Program,
 } from "./types.ts";
 
 type IndexPathSegment = {
@@ -303,7 +302,7 @@ function formatPathForDisplay(
     const labelSegments = parsePath(path);
 
     if (labelSegments.length === 0) {
-        return escapeHtml(path);
+        return path;
     }
 
     const segments = localSegments(labelSegments, addedProgram, removedProgram);
@@ -329,7 +328,7 @@ function formatPathForDisplay(
         );
     }
 
-    return escapeHtml(lines.join("\n"));
+    return lines.join("\n");
 }
 
 function isPrimitive(value: PathValue): value is PrimitiveValue {
@@ -610,13 +609,7 @@ function renderCode(
         compactedPropertyKeys,
     );
 
-    return renderCodeWithHighlight(
-        code,
-        highlight,
-        codeClass,
-        highlightClass,
-        escapeHtml,
-    );
+    return renderCodeWithHighlight(code, highlight, codeClass, highlightClass);
 }
 
 export function viewDiffNode(entry: DiffNode<JsNode[]>): HtmlNode<never> {

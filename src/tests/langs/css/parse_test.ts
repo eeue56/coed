@@ -3,6 +3,23 @@ import { css } from "../../../langs/css/index.ts";
 import type { CssBlock } from "../../../langs/css/types.ts";
 import type { Result } from "../../../langs/types.ts";
 
+export function testDeclarationsPreserveSemicolonsInStringsAndFunctions() {
+    const source = `.widget { background: url("data:image/png;base64,AAAA"); content: "a;{b}"; }`;
+    const parsed = css.parse(source);
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+    deepStrictEqual(
+        parsed.value[0]?.kind === "Regular" && parsed.value[0].body,
+        [
+            {
+                kind: "Property",
+                name: "background",
+                value: 'url("data:image/png;base64,AAAA")',
+            },
+            { kind: "Property", name: "content", value: '"a;{b}"' },
+        ],
+    );
+}
+
 export function testTagParsing() {
     const input = `
 h1 {

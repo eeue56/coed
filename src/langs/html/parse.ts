@@ -14,6 +14,7 @@ import {
 } from "../../coed.ts";
 import { type SvgTag } from "../../coed/svg.ts";
 import type { Result } from "../types.ts";
+import { parseDeclarations } from "../css/parse.ts";
 
 import { createDOMParser } from "#dom_parser";
 
@@ -312,12 +313,16 @@ function walk(childNode: ChildNode): [HtmlNode<never>] | [] {
                 break;
             }
             case "style": {
-                const [styleKey, styleValue] = attribute.value
-                    .split(":")
-                    .map((s) => s.trim());
-                attributes.push(
-                    style_(styleKey, styleValue.replaceAll(";", "")),
-                );
+                const declarations = parseDeclarations(attribute.value);
+                if (declarations.every((item) => item.kind === "Property")) {
+                    for (const declaration of declarations) {
+                        if (declaration.kind === "Property") {
+                            attributes.push(style_(declaration.name, declaration.value));
+                        }
+                    }
+                } else {
+                    attributes.push({ kind: "string", key: "style", value: attribute.value });
+                }
                 break;
             }
             case "boolean": {

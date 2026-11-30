@@ -541,6 +541,24 @@ const message = "Enemy's turn";
     );
 }
 
+export function testGenerateEscapesStringsAndObjectKeys() {
+    const source = `const value = '"; alert(1); //'; const object = { 'x"y': value };`;
+    const program = expectOk(javascript.parse(source));
+    const output = javascript.generate(program);
+    assert.match(output, /const value = "\\"; alert\(1\); \/\/";/);
+    assert.match(output, /"x\\"y": value/);
+}
+
+export function testGenerateEscapesTemplateTextWithoutHidingExpressions() {
+    const program = expectOk(
+        javascript.parse("const result = `\\${literal} ${name}`;"),
+    );
+    assert.strictEqual(
+        javascript.generate(program),
+        "const result = `\\${literal} ${name}`;",
+    );
+}
+
 export function testGenerateIncrementExpressionAssignment() {
     assertMatchingParsedAndGeneratedCode(
         `

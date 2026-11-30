@@ -308,7 +308,97 @@ export function testParseJs() {
                                     values: [
                                         {
                                             kind: "StringExpression",
-                                            value: '\n  <p>${x.q}</p>\n  ${x.options\n      .map(\n          (o) => `\n    <label><input type="radio" name="q${i}" value="${o}"> ${o}</label>\n  `,\n      )\n      .join("")}\n',
+                                            value: "\n  <p>",
+                                        },
+                                        {
+                                            kind: "ObjectPropertyExpression",
+                                            object: {
+                                                kind: "NameLookupExpression",
+                                                name: "x",
+                                            },
+                                            property: {
+                                                kind: "NameLookupExpression",
+                                                name: "q",
+                                            },
+                                        },
+                                        {
+                                            kind: "StringExpression",
+                                            value: "</p>\n  ",
+                                        },
+                                        {
+                                            kind: "ObjectMethodCallExpression",
+                                            object: {
+                                                kind: "ObjectMethodCallExpression",
+                                                object: {
+                                                    kind: "ObjectPropertyExpression",
+                                                    object: {
+                                                        kind: "NameLookupExpression",
+                                                        name: "x",
+                                                    },
+                                                    property: {
+                                                        kind: "NameLookupExpression",
+                                                        name: "options",
+                                                    },
+                                                },
+                                                method: {
+                                                    kind: "NameLookupExpression",
+                                                    name: "map",
+                                                },
+                                                arguments: [
+                                                    {
+                                                        kind: "ArrowFunctionExpression",
+                                                        isAsync: false,
+                                                        parameters: ["o"],
+                                                        body: {
+                                                            kind: "StringLiteralExpression",
+                                                            values: [
+                                                                {
+                                                                    kind: "StringExpression",
+                                                                    value: '\n    <label><input type="radio" name="q',
+                                                                },
+                                                                {
+                                                                    kind: "NameLookupExpression",
+                                                                    name: "i",
+                                                                },
+                                                                {
+                                                                    kind: "StringExpression",
+                                                                    value: '" value="',
+                                                                },
+                                                                {
+                                                                    kind: "NameLookupExpression",
+                                                                    name: "o",
+                                                                },
+                                                                {
+                                                                    kind: "StringExpression",
+                                                                    value: '"> ',
+                                                                },
+                                                                {
+                                                                    kind: "NameLookupExpression",
+                                                                    name: "o",
+                                                                },
+                                                                {
+                                                                    kind: "StringExpression",
+                                                                    value: "</label>\n  ",
+                                                                },
+                                                            ],
+                                                        },
+                                                    },
+                                                ],
+                                            },
+                                            method: {
+                                                kind: "NameLookupExpression",
+                                                name: "join",
+                                            },
+                                            arguments: [
+                                                {
+                                                    kind: "StringExpression",
+                                                    value: "",
+                                                },
+                                            ],
+                                        },
+                                        {
+                                            kind: "StringExpression",
+                                            value: "\n",
                                         },
                                     ],
                                 },
@@ -382,7 +472,15 @@ export function testParseJs() {
                                                             values: [
                                                                 {
                                                                     kind: "StringExpression",
-                                                                    value: 'input[name="q${i}"]:checked',
+                                                                    value: 'input[name="q',
+                                                                },
+                                                                {
+                                                                    kind: "NameLookupExpression",
+                                                                    name: "i",
+                                                                },
+                                                                {
+                                                                    kind: "StringExpression",
+                                                                    value: '"]:checked',
                                                                 },
                                                             ],
                                                         },
@@ -456,7 +554,30 @@ export function testParseJs() {
                                     values: [
                                         {
                                             kind: "StringExpression",
-                                            value: "${score} / ${questions.length} correct",
+                                            value: "",
+                                        },
+                                        {
+                                            kind: "NameLookupExpression",
+                                            name: "score",
+                                        },
+                                        {
+                                            kind: "StringExpression",
+                                            value: " / ",
+                                        },
+                                        {
+                                            kind: "ObjectPropertyExpression",
+                                            object: {
+                                                kind: "NameLookupExpression",
+                                                name: "questions",
+                                            },
+                                            property: {
+                                                kind: "NameLookupExpression",
+                                                name: "length",
+                                            },
+                                        },
+                                        {
+                                            kind: "StringExpression",
+                                            value: " correct",
                                         },
                                     ],
                                 },
@@ -576,7 +697,27 @@ export function testParseJs() {
                                 values: [
                                     {
                                         kind: "StringExpression",
-                                        value: "${score} / ${questions.length} correct",
+                                        value: "",
+                                    },
+                                    {
+                                        kind: "NameLookupExpression",
+                                        name: "score",
+                                    },
+                                    { kind: "StringExpression", value: " / " },
+                                    {
+                                        kind: "ObjectPropertyExpression",
+                                        object: {
+                                            kind: "NameLookupExpression",
+                                            name: "questions",
+                                        },
+                                        property: {
+                                            kind: "NameLookupExpression",
+                                            name: "length",
+                                        },
+                                    },
+                                    {
+                                        kind: "StringExpression",
+                                        value: " correct",
                                     },
                                 ],
                             },

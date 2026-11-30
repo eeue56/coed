@@ -503,17 +503,22 @@ function combineAttributes(attributes: Attribute[]): Attribute[] {
     return combinedAttributes;
 }
 
+function escapeHtml(value: string): string {
+    return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+}
+
 function renderAttribute(attribute: Attribute): string {
     switch (attribute.kind) {
         case "string":
-            if (attribute.value.indexOf('"') > 0) {
-                return `${attribute.key}='${attribute.value}'`;
-            }
-            return `${attribute.key}="${attribute.value}"`;
+            return `${attribute.key}="${escapeHtml(attribute.value)}"`;
         case "number":
-            return `${attribute.key}=${attribute.value}`;
+            return `${attribute.key}="${escapeHtml(attribute.value)}"`;
         case "style":
-            return "";
+            return `style="${escapeHtml(attribute.key ? `${attribute.key}: ${attribute.value}` : attribute.value)}"`;
         case "boolean":
             return attribute.value ? `${attribute.key}="${attribute.key}"` : "";
         case "none":
@@ -528,7 +533,7 @@ export function render<Msg>(node: HtmlNode<Msg>, depth = 0): string {
     const whitespace = " ".repeat(depth * 4);
     switch (node.kind) {
         case "text":
-            return whitespace + node.text;
+            return whitespace + escapeHtml(node.text);
 
         case "html-string": {
             return node.content;
@@ -541,7 +546,9 @@ export function render<Msg>(node: HtmlNode<Msg>, depth = 0): string {
                 .join(" ");
             const attributes =
                 (renderedAttributes.length > 0 ? " " : "") + renderedAttributes;
-            return whitespace + `<${node.tag}${attributes}>`;
+            const tail = node.kind === "ns-void" ? " /" : "";
+
+            return whitespace + `<${node.tag}${attributes}${tail}>`;
         }
 
         case "regular":
@@ -555,7 +562,13 @@ export function render<Msg>(node: HtmlNode<Msg>, depth = 0): string {
                 return (
                     whitespace +
                     `<${node.tag}${attributes}>
-${node.children.map((child) => render(child, depth + 1)).join("\n")}
+${node.children
+    .map((child) =>
+        (node.tag === "script" || node.tag === "style") && child.kind === "text"
+            ? " ".repeat((depth + 1) * 4) + child.text
+            : render(child, depth + 1),
+    )
+    .join("\n")}
 ${whitespace}</${node.tag}>`
                 );
             }
@@ -571,7 +584,7 @@ ${whitespace}</${node.tag}>`
 export function flatRender<Msg>(node: HtmlNode<Msg>): string {
     switch (node.kind) {
         case "text": {
-            return node.text;
+            return escapeHtml(node.text);
         }
 
         case "html-string": {
@@ -588,14 +601,26 @@ export function flatRender<Msg>(node: HtmlNode<Msg>): string {
 
             switch (node.kind) {
                 case "void":
-                case "ns-void":
                     return `<${node.tag}${attributes}>`;
+                case "ns-void":
+                    return `<${node.tag}${attributes} />`;
 
                 case "regular":
                 case "ns-regular": {
                     if (node.children.length > 0) {
                         return `<${node.tag}${attributes}>${node.children
-                            .map((child) => flatRender(child))
+                            .map((child) => {
+                                if (
+                                    node.tag === "script" ||
+                                    node.tag === "style"
+                                ) {
+                                    if (child.kind === "text") {
+                                        return child.text;
+                                    }
+                                }
+
+                                return flatRender(child);
+                            })
                             .join("")}</${node.tag}>`;
                     }
 
@@ -1038,8 +1063,7 @@ function patch<Msg>(
             const nextTreeAttribute = (
                 nextTree as RegularNodes
             ).attributes.find((x) => x.kind === "string" && x.key === "id") as
-                | StringAttribute
-                | undefined;
+                StringAttribute | undefined;
             const nextTreeId = nextTreeAttribute?.value ?? "";
 
             if (

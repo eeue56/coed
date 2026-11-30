@@ -12,13 +12,7 @@ import { html } from "../../../langs/html/index.ts";
 import type { Diff } from "../../../langs/types.ts";
 
 function generated(node: Parameters<typeof html.generate>[0]): string {
-    return html
-        .generate(node)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
+    return html.generate(node);
 }
 
 export function testViewDiffEmptyReturnsEmptyContainer() {
@@ -586,7 +580,7 @@ export function testViewDiffCompactsMultipleAttributeDiffsIntoSingleNodeEntry() 
         rendered.split('class="coed-view-diff-entry"').length - 1,
         1,
     );
-    deepStrictEqual(rendered.includes("0: <div>"), true);
+    deepStrictEqual(rendered.includes("0: &lt;div&gt;"), true);
     deepStrictEqual(rendered.includes("2 child changes compacted"), true);
     deepStrictEqual(
         rendered.includes('coed-view-diff-added-highlight">right</span>'),

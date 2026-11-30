@@ -17,7 +17,6 @@ import {
     type HighlightSpec,
     type ValueSnippetSpec,
 } from "../diffs/viewDiffShared.ts";
-import { escapeHtml } from "../helpers.ts";
 import type { Diff } from "../types.ts";
 import { selectorToString } from "./generate.ts";
 import { css } from "./index.ts";
@@ -128,8 +127,7 @@ function formatPathForDisplay(
         );
     }
 
-    const escaped = escapeHtml(lines.join("\n"));
-    return escaped;
+    return lines.join("\n");
 }
 
 function parsePath(path: string): ParsedPath {
@@ -416,7 +414,6 @@ function renderCode(
         highlight,
         codeClass,
         highlightClass,
-        escapeHtml,
     );
 }
 

@@ -1926,10 +1926,16 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
         return {
             kind: "StringLiteralExpression",
             values: [
-                {
-                    kind: "StringExpression",
-                    value: node.getText(ctx.sourceFile).slice(1, -1),
-                },
+                { kind: "StringExpression", value: node.head.text },
+                ...node.templateSpans.flatMap((span): Expression[] => {
+                    const expression = convertExpression(span.expression, ctx);
+                    return [
+                        expression.kind === "StringExpression"
+                            ? { kind: "ParenthesizedExpression", value: expression }
+                            : expression,
+                        { kind: "StringExpression", value: span.literal.text },
+                    ];
+                }),
             ],
         };
     }

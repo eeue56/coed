@@ -1,6 +1,8 @@
 import { strict as assert } from "assert";
 import * as coed from "../coed.ts";
 import { booleanAttribute } from "../coed.ts";
+import { circle, rect, svg } from "../coed/svg.ts";
+import { parseFragment } from "../langs/html/parse.ts";
 import { Just, Nothing } from "../types.ts";
 
 // text nodes
@@ -13,6 +15,36 @@ export function testEmptyStringRendering() {
 export function testNonEmptyStringRendering() {
     const emptyText = coed.text("hello");
     assert.deepStrictEqual(coed.render(emptyText), "hello");
+}
+
+export function testTextAndAttributesAreEscaped() {
+    const tree = coed.div([], [coed.attribute("title", '" onerror="run()')], [
+        coed.text("<img src=x> & hello"),
+    ]);
+    assert.strictEqual(
+        coed.flatRender(tree),
+        '<div title="&quot; onerror=&quot;run()">&lt;img src=x&gt; &amp; hello</div>',
+    );
+    assert.strictEqual(coed.flatRender(coed.script([], [], [coed.text("x < 2;")])),
+        "<script>x < 2;</script>");
+}
+
+export function testNamespacedVoidNodesRemainSiblingsWhenRendered() {
+    const tree = svg([], [], [
+        circle([], [coed.attribute("id", "first")]),
+        rect([], [coed.attribute("id", "second")]),
+    ]);
+
+    for (const rendered of [coed.render(tree), coed.flatRender(tree)]) {
+        const parsed = parseFragment(rendered)[0];
+        assert.ok(parsed && parsed.kind === "ns-regular");
+        assert.deepStrictEqual(
+            parsed.children
+                .filter((child) => child.kind === "ns-void")
+                .map((child) => child.tag),
+            ["circle", "rect"],
+        );
+    }
 }
 
 // regular nodes
@@ -101,7 +133,7 @@ export function testDivWithDoublyQuotedAttribute() {
     assert.deepStrictEqual(
         coed.render(emptyDiv),
         `
-<div class='button "btn"'>
+<div class="button &quot;btn&quot;">
     <img src="https://example.com/image.gif">
 </div>`.trim(),
     );
