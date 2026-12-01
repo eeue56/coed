@@ -6,6 +6,8 @@ When a JavaScript feature is not supported in the subset, it will either be conv
 
 Parsing uses the TypeScript compiler frontend, then converts supported syntax into Coed's smaller AST. `javascript.parse(source)` uses TypeScript syntax; `javascript.parseTypeScript(source, fileName)` selects `.ts`, `.tsx`, `.js`, or `.jsx` grammar from the filename. TypeScript inputs retain explicit types but are not semantically type-checked. JavaScript files are analyzed with the TypeScript checker and carry inferred types as structured `TypeNode` values where available. Generic parameters are normalized to lowercase alphabetic names (`a`, `b`, ...), with references renamed consistently. Compiler syntax errors and unsupported Coed constructs include source locations.
 
+Function expressions use `FunctionExpression` nodes rather than arrow nodes, preserving their names, dynamic `this`, and `arguments`. Function-like nodes retain rest parameters via `restParameterIndex`. Optional accesses and calls retain `optional` flags; method calls use `optionalCall` for the call itself.
+
 `javascript.generate(program)` emits JavaScript, removing type annotations and type-only declarations. `javascript.generateTypeScript(program)` emits TypeScript, preserving explicit annotations and using inferred JavaScript types where available.
 
 ### Transformations
@@ -35,6 +37,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `for (let i = init; condition; increment) { ... }`
 - Function declarations:
     - `function name(a, b) { ... }`
+    - Rest parameters (`function name(first, ...rest) { ... }`), including in function expressions, arrows, and methods
 - Classes and methods:
     - `class Name extends Base { method() { ... } }`
 - TypeScript declarations:
@@ -66,9 +69,11 @@ Some accepted input is normalized into canonical subset nodes:
     - `obj.key`
     - `arr[0]`
     - `obj["key"]`
+    - Optional chains: `obj?.key`, `obj?.[key]`, `fn?.()`, `obj?.method()`, `obj.method?.()`
 - Function/method calls:
     - `fn(a, b)`
     - `obj.method(a)`
+    - Regular and async function expressions, including named functions and IIFEs; regular functions retain dynamic `this` and their own `arguments`
 - Arithmetic binary operators:
     - `+`, `-`, `*`, `/`
     - Standard precedence (`*`/`/` before `+`/`-`)
@@ -83,7 +88,7 @@ Some accepted input is normalized into canonical subset nodes:
 ### Current subset limitations
 
 - Explicitly rejected:
-    - `with`, optional chaining, destructuring, JSX expressions, and syntax without a corresponding Coed AST shape
+    - `with`, JSX expressions, and syntax without a corresponding Coed AST shape
     - Namespace imports, aliased imports/exports, and re-exports
 - Interfaces and type aliases are represented with structured type nodes: enum initializers and unsupported class members are retained as source text
 - Decorated classes are represented by a wrapper node; decorated class members are retained as source text

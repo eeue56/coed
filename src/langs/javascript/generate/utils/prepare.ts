@@ -176,6 +176,7 @@ function addFunctionTypeParameters(node: Record<string, unknown>): void {
 function hasFunctionType(node: Record<string, unknown>): boolean {
     return (
         node.kind === "FunctionDeclaration" ||
+        node.kind === "FunctionExpression" ||
         node.kind === "ArrowFunctionExpression" ||
         node.kind === "ObjectMemberExpression"
     );

@@ -501,6 +501,7 @@ export function testParseJs() {
                                                             kind: "NameLookupExpression",
                                                             name: "value",
                                                         },
+                                                        optional: true,
                                                     },
                                                     right: {
                                                         kind: "ObjectPropertyExpression",

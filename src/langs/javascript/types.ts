@@ -214,6 +214,7 @@ export type ObjectMemberExpression = {
     name: string;
     isAsync: boolean;
     parameters: string[];
+    restParameterIndex?: number;
     parameterTypeAnnotations?: (TypeNode | null)[];
     parameterInferredTypes?: (TypeNode | null)[];
     returnTypeAnnotation?: TypeNode;
@@ -235,12 +236,22 @@ export type ArrowFunctionExpression = {
     kind: "ArrowFunctionExpression";
     isAsync: boolean;
     parameters: string[];
+    restParameterIndex?: number;
     parameterTypeAnnotations?: (TypeNode | null)[];
     parameterInferredTypes?: (TypeNode | null)[];
     returnTypeAnnotation?: TypeNode;
     returnInferredType?: TypeNode;
     typeParameters?: GenericType[];
     body: Ast[] | Expression;
+};
+
+export type FunctionExpression = Omit<
+    ArrowFunctionExpression,
+    "kind" | "body"
+> & {
+    kind: "FunctionExpression";
+    name: string | null;
+    body: Ast[];
 };
 
 export type ThisExpression = {
@@ -337,6 +348,7 @@ export type CallExpression = {
     kind: "CallExpression";
     callee: ChainableExpression;
     arguments: Expression[];
+    optional?: boolean;
 };
 
 export type CommaExpression = {
@@ -349,6 +361,7 @@ export type FunctionCallExpression = {
     kind: "FunctionCallExpression";
     functionName: string;
     arguments: Expression[];
+    optional?: boolean;
 };
 
 export type NameLookupExpression = {
@@ -376,6 +389,7 @@ export type ObjectPropertyExpression = {
     kind: "ObjectPropertyExpression";
     object: ChainableExpression;
     property: NameLookupExpression | StringLiteralExpression;
+    optional?: boolean;
 };
 
 export type ObjectMethodCallExpression = {
@@ -383,12 +397,15 @@ export type ObjectMethodCallExpression = {
     object: ChainableExpression;
     method: NameLookupExpression | StringLiteralExpression;
     arguments: Expression[];
+    optional?: boolean;
+    optionalCall?: boolean;
 };
 
 export type ArrayAccessExpression = {
     kind: "ArrayAccessExpression";
     array: ChainableExpression;
     index: Expression;
+    optional?: boolean;
 };
 
 export type AdditionExpression = {
@@ -454,6 +471,7 @@ export type Expression = (
     | ObjectMemberExpression
     | AssignmentExpression
     | ArrowFunctionExpression
+    | FunctionExpression
     | ThisExpression
     | SuperExpression
     | AwaitExpression
@@ -554,6 +572,7 @@ export type FunctionDeclaration = JsDoc & {
     isAsync: boolean;
     name: string;
     parameters: string[];
+    restParameterIndex?: number;
     parameterTypeAnnotations?: (TypeNode | null)[];
     parameterInferredTypes?: (TypeNode | null)[];
     returnTypeAnnotation?: TypeNode;
@@ -773,6 +792,7 @@ export function isExpression(node: unknown): node is Expression {
         case "ObjectMemberExpression":
         case "AssignmentExpression":
         case "ArrowFunctionExpression":
+        case "FunctionExpression":
         case "ThisExpression":
         case "SuperExpression":
         case "AwaitExpression":

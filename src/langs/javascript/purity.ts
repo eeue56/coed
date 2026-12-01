@@ -61,6 +61,7 @@ function localNames(
         if (isJsNode(value)) {
             if (
                 value.kind === "FunctionDeclaration" ||
+                value.kind === "FunctionExpression" ||
                 value.kind === "ArrowFunctionExpression"
             ) {
                 return;
@@ -186,6 +187,7 @@ function inspectNodeMembers(
                 activeNodes,
             );
         }
+        case "FunctionExpression":
         case "ObjectMemberExpression": {
             const memberBindings = new Set([...bindings, ...node.parameters]);
             for (const name of localNames(node.body, [])) {

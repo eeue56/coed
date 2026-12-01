@@ -755,11 +755,11 @@ function tupleTypeFromChecker(
     type: ts.Type,
     context: CheckerContext,
 ): TypeNode {
-    const tupleType = type as ts.TupleType;
+    const tupleType = type as ts.TupleTypeReference;
     const elements = context.checker
         .getTypeArguments(tupleType)
         .map((element, index) =>
-            tupleElementFromChecker(element, index, tupleType, context),
+            tupleElementFromChecker(element, index, tupleType.target, context),
         );
     return { kind: "TupleType", elements };
 }

@@ -692,6 +692,7 @@ export function filterExpression(
                 errors: body.errors,
             };
         }
+        case "FunctionExpression":
         case "ObjectMemberExpression": {
             const body = filterAsts(expression.body, filterRules);
 

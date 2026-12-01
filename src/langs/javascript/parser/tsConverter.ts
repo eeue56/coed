@@ -21,17 +21,17 @@ import type {
     TypeAliasDeclaration,
 } from "../types.ts";
 import { isExpression } from "../types.ts";
+import { isTypeSyntaxExpression } from "../typeSyntax.ts";
 import {
     genericParameterContextFromSyntax,
-    returnTypeFromChecker,
     renameTypeReferencesInSource,
+    returnTypeFromChecker,
     typeFromCheckerAtLocation,
     typeFromExpressionWithTypeArguments,
-    type GenericBindings,
     typeFromSyntax,
     typePropertiesFromSyntax,
+    type GenericBindings,
 } from "../typeSystem.ts";
-import { isTypeSyntaxExpression } from "../typeSyntax.ts";
 
 type Ctx = {
     sourceFile: ts.SourceFile;
@@ -100,7 +100,11 @@ function parameterTypes(
     const inferred = ctx.inferTypes
         ? parameters.map((parameter) => inferredType(parameter, ctx) ?? null)
         : undefined;
+    const restParameterIndex = parameters.findIndex(
+        (parameter) => parameter.dotDotDotToken !== undefined,
+    );
     return {
+        ...(restParameterIndex >= 0 ? { restParameterIndex } : {}),
         ...(annotations.some((annotation) => annotation !== null)
             ? { parameterTypeAnnotations: annotations }
             : {}),
@@ -1706,6 +1710,7 @@ function convertElementAccess(
     ctx: Ctx,
 ): Expression {
     const object = asChainable(convertExpression(node.expression, ctx));
+    const optional = node.questionDotToken ? { optional: true } : {};
     if (ts.isStringLiteral(node.argumentExpression)) {
         const property: ObjectPropertyExpression["property"] = {
             kind: "StringLiteralExpression",
@@ -1716,7 +1721,12 @@ function convertElementAccess(
                 },
             ],
         };
-        return { kind: "ObjectPropertyExpression", object, property };
+        return {
+            kind: "ObjectPropertyExpression",
+            object,
+            property,
+            ...optional,
+        };
     }
 
     const index = convertExpression(node.argumentExpression, ctx);
@@ -1724,6 +1734,7 @@ function convertElementAccess(
         kind: "ArrayAccessExpression",
         array: object,
         index,
+        ...optional,
     } satisfies ArrayAccessExpression;
 }
 
@@ -1742,6 +1753,7 @@ function convertCall(node: ts.CallExpression, ctx: Ctx): Expression {
             kind: "FunctionCallExpression",
             functionName: node.expression.text,
             arguments: args,
+            ...(node.questionDotToken ? { optional: true } : {}),
         };
     }
 
@@ -1765,6 +1777,8 @@ function convertCall(node: ts.CallExpression, ctx: Ctx): Expression {
                 name: node.expression.name.text,
             },
             arguments: args,
+            ...(node.expression.questionDotToken ? { optional: true } : {}),
+            ...(node.questionDotToken ? { optionalCall: true } : {}),
         };
     }
 
@@ -1772,6 +1786,7 @@ function convertCall(node: ts.CallExpression, ctx: Ctx): Expression {
         kind: "CallExpression",
         callee: asChainable(convertExpression(node.expression, ctx)),
         arguments: args,
+        ...(node.questionDotToken ? { optional: true } : {}),
     };
 }
 
@@ -1815,8 +1830,18 @@ function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
 }
 
 function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
-    if (ts.isParenthesizedExpression(node))
-        return convertExpression(node.expression, ctx);
+    if (ts.isParenthesizedExpression(node)) {
+        const value = convertExpression(node.expression, ctx);
+        let inner = node.expression;
+        while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+        const endsChain =
+            ts.isOptionalChain(inner) &&
+            (ts.isPropertyAccessExpression(node.parent) ||
+                ts.isElementAccessExpression(node.parent) ||
+                ts.isCallExpression(node.parent) ||
+                ts.isNewExpression(node.parent));
+        return endsChain ? { kind: "ParenthesizedExpression", value } : value;
+    }
     if (isTypeSyntaxExpression(node)) {
         return convertExpression(node.expression, ctx);
     }
@@ -1931,7 +1956,10 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
                     const expression = convertExpression(span.expression, ctx);
                     return [
                         expression.kind === "StringExpression"
-                            ? { kind: "ParenthesizedExpression", value: expression }
+                            ? {
+                                  kind: "ParenthesizedExpression",
+                                  value: expression,
+                              }
                             : expression,
                         { kind: "StringExpression", value: span.literal.text },
                     ];
@@ -2070,6 +2098,7 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
             kind: "ObjectPropertyExpression",
             object,
             property: { kind: "NameLookupExpression", name: node.name.text },
+            ...(node.questionDotToken ? { optional: true } : {}),
         };
     }
 
@@ -2107,9 +2136,28 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
         };
 
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+        if (ts.isFunctionExpression(node) && node.asteriskToken) {
+            fail("Generator functions are not supported in this Coed AST.");
+        }
         const parameters = convertParameters(node.parameters, ctx);
         const hasPrelude = parameters.prelude.length > 0;
         const bodyCtx = withFunction(ctx);
+        const signature = {
+            isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
+            parameters: parameters.names,
+            ...functionTypes(node, ctx),
+        };
+        if (ts.isFunctionExpression(node)) {
+            return {
+                kind: "FunctionExpression",
+                name: node.name?.text ?? null,
+                ...signature,
+                body: [
+                    ...parameters.prelude,
+                    ...convertStatements(node.body.statements, bodyCtx),
+                ],
+            };
+        }
         let body: Ast[] | Expression;
         if (ts.isBlock(node.body)) {
             const statements = convertStatements(node.body.statements, bodyCtx);
@@ -2124,9 +2172,7 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
         }
         return {
             kind: "ArrowFunctionExpression",
-            isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
-            parameters: parameters.names,
-            ...functionTypes(node, ctx),
+            ...signature,
             body,
         };
     }

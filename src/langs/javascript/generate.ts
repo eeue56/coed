@@ -25,6 +25,17 @@ function indent(level: number, str: string): string {
         .join("\n");
 }
 
+function generateParameters(fn: {
+    parameters: string[];
+    restParameterIndex?: number;
+}): string {
+    return fn.parameters
+        .map((name, index) =>
+            index === fn.restParameterIndex ? `...${name}` : name,
+        )
+        .join(", ");
+}
+
 function identifierOrString(name: string): string {
     return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)
         ? name
@@ -44,6 +55,13 @@ function shouldTerminateTopLevelExpression(expression: Expression): boolean {
 
 function generateStatements(statements: Ast[]): string {
     return statements.map((statement) => generateAST(statement, 0)).join("\n");
+}
+
+function generateStatementExpression(expression: Expression): string {
+    const generated = generateExpression(expression);
+    return expression.kind === "FunctionExpression"
+        ? `(${generated})`
+        : generated;
 }
 
 function generateBlock(statements: Ast[], level: number): string {
@@ -84,7 +102,7 @@ function generateClassBody(statements: Ast[], level: number): string {
             level + 1,
             indent(
                 level + 1,
-                `${asyncPrefix}${statement.name}(${statement.parameters.join(", ")}) ${generateBlock(statement.body, 0)}`,
+                `${asyncPrefix}${statement.name}(${generateParameters(statement)}) ${generateBlock(statement.body, 0)}`,
             ),
         );
     });
@@ -291,7 +309,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
                 ? `<${expression.typeParameters.map(renderTypeParameter).join(", ")}>`
                 : "";
             const returnType = expression.returnTypeAnnotation;
-            return `${asyncPrefix}${accessor}${identifierOrString(expression.name)}${typeParameters}(${expression.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(expression.body, level)}`;
+            return `${asyncPrefix}${accessor}${identifierOrString(expression.name)}${typeParameters}(${generateParameters(expression)})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(expression.body, level)}`;
         }
         case "NegationExpression": {
             return `!${generateExpression(expression.value, level)}`;
@@ -302,14 +320,18 @@ function generateExpressionContent(expression: Expression, level = 0): string {
         case "AssignmentExpression": {
             return `${generateExpression(expression.target, level)} = ${generateExpression(expression.value, level)}`;
         }
+        case "FunctionExpression":
         case "ArrowFunctionExpression": {
-            const parameters = expression.parameters.join(", ");
+            const parameters = generateParameters(expression);
             const asyncPrefix = expression.isAsync ? "async " : "";
             const typeParameters = expression.typeParameters?.length
                 ? `<${expression.typeParameters.map(renderTypeParameter).join(", ")}>`
                 : "";
             const returnType = expression.returnTypeAnnotation;
             const signature = `${typeParameters}(${parameters})${returnType ? `: ${renderType(returnType)}` : ""}`;
+            if (expression.kind === "FunctionExpression") {
+                return `${asyncPrefix}function ${expression.name ?? ""}${signature} ${generateBlock(expression.body, level)}`;
+            }
             if (Array.isArray(expression.body)) {
                 return `${asyncPrefix}${signature} => ${generateBlock(expression.body, 0)}`;
             }
@@ -362,13 +384,13 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             return `\`${values}\``;
         }
         case "CallExpression": {
-            return `${generateExpression(expression.callee, level)}(${expression.arguments.map((argument) => generateExpression(argument, level)).join(", ")})`;
+            return `${generateExpression(expression.callee, level)}${expression.optional ? "?." : ""}(${expression.arguments.map((argument) => generateExpression(argument, level)).join(", ")})`;
         }
         case "CommaExpression": {
             return `${generateExpression(expression.left, level)}, ${generateExpression(expression.right, level)}`;
         }
         case "FunctionCallExpression": {
-            return `${expression.functionName}(${expression.arguments.map((argument) => generateExpression(argument, level)).join(", ")})`;
+            return `${expression.functionName}${expression.optional ? "?." : ""}(${expression.arguments.map((argument) => generateExpression(argument, level)).join(", ")})`;
         }
         case "NameLookupExpression": {
             return expression.name;
@@ -379,11 +401,11 @@ function generateExpressionContent(expression: Expression, level = 0): string {
                 case "NameLookupExpression": {
                     const name = identifierOrString(expression.property.name);
                     return name === expression.property.name
-                        ? `${parent}.${name}`
-                        : `${parent}[${name}]`;
+                        ? `${parent}${expression.optional ? "?." : "."}${name}`
+                        : `${parent}${expression.optional ? "?." : ""}[${name}]`;
                 }
                 case "StringLiteralExpression": {
-                    return `${parent}[${generateExpression(expression.property, level)}]`;
+                    return `${parent}${expression.optional ? "?." : ""}[${generateExpression(expression.property, level)}]`;
                 }
                 default: {
                     return `${parent}[${generateExpression(expression.property, level)}]`;
@@ -395,16 +417,17 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             const args = expression.arguments
                 .map((argument) => generateExpression(argument, level))
                 .join(", ");
+            const call = `${expression.optionalCall ? "?." : ""}(${args})`;
 
             switch (expression.method.kind) {
                 case "NameLookupExpression": {
                     const name = identifierOrString(expression.method.name);
                     return name === expression.method.name
-                        ? `${parent}.${name}(${args})`
-                        : `${parent}[${name}](${args})`;
+                        ? `${parent}${expression.optional ? "?." : "."}${name}${call}`
+                        : `${parent}${expression.optional ? "?." : ""}[${name}]${call}`;
                 }
                 case "StringLiteralExpression": {
-                    return `${parent}[${generateExpression(expression.method, level)}](${args})`;
+                    return `${parent}${expression.optional ? "?." : ""}[${generateExpression(expression.method, level)}]${call}`;
                 }
                 default: {
                     return `${parent}[${generateExpression(expression.method, level)}](${args})`;
@@ -412,7 +435,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             }
         }
         case "ArrayAccessExpression": {
-            return `${generateExpression(expression.array, level)}[${generateExpression(expression.index, level)}]`;
+            return `${generateExpression(expression.array, level)}${expression.optional ? "?." : ""}[${generateExpression(expression.index, level)}]`;
         }
         case "AdditionExpression": {
             return `${generateExpression(expression.left, level)} + ${generateExpression(expression.right, level)}`;
@@ -545,7 +568,7 @@ function generateAstContent(ast: Ast, level: number): string {
                 const returnType = ast.returnTypeAnnotation
                     ? `: ${renderType(ast.returnTypeAnnotation)}`
                     : "";
-                const parameters = `(${ast.parameters.join(", ")})${returnType}`;
+                const parameters = `(${generateParameters(ast)})${returnType}`;
                 const value = ast.variableIsArrowFunction
                     ? `${ast.isAsync ? "async " : ""}${typeParameters}${parameters} => ${generateBlock(ast.body, level)}`
                     : `${ast.isAsync ? "async " : ""}function ${ast.name}${typeParameters}${parameters} ${generateBlock(ast.body, level)}`;
@@ -561,7 +584,7 @@ function generateAstContent(ast: Ast, level: number): string {
                 : "";
             return indent(
                 level,
-                `${asyncPrefix}function ${ast.name}${typeParameters}(${ast.parameters.join(", ")})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(ast.body, level)}`,
+                `${asyncPrefix}function ${ast.name}${typeParameters}(${generateParameters(ast)})${returnType ? `: ${renderType(returnType)}` : ""} ${generateBlock(ast.body, level)}`,
             );
         }
         case "ClassDeclaration": {
@@ -736,7 +759,7 @@ function generateAstContent(ast: Ast, level: number): string {
 
             return indent(
                 level,
-                `${ast.expressions.map(generateExpression).join(" \n")};`,
+                `${ast.expressions.map(generateStatementExpression).join(" \n")};`,
             );
         }
     }
@@ -746,7 +769,7 @@ function generateProgramContent(program: Program): string {
     return program
         .map((node) => {
             if (isExpression(node)) {
-                const generated = generateExpression(node);
+                const generated = generateStatementExpression(node);
                 return shouldTerminateTopLevelExpression(node)
                     ? `${generated};`
                     : generated;

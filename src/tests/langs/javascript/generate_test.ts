@@ -785,14 +785,14 @@ document.addEventListener("keydown", (e) => {
     assert.deepStrictEqual(
         javascript.generate(parsedJavascript.value),
         `
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", function () {
     const battleScreen = document.getElementById("battle-screen");
     if (battleScreen && !battleScreen.classList.contains("hidden")) {
         battleScreen.classList.remove("hidden");
     }
     const moveBtns = document.querySelectorAll(".move-btn");
     moveBtns.forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", function () {
             const moveIndex = this.getAttribute("data-move");
             const battleLog = document.getElementById("battle-log");
             if (battleLog) {

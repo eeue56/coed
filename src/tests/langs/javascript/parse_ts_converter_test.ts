@@ -1,5 +1,6 @@
 /** Tests the compiler-backed JavaScript and TypeScript parser. */
 import * as assert from "assert";
+import { runInNewContext } from "node:vm";
 import {
     generateProgram,
     generateTypeScriptProgram,
@@ -23,6 +24,217 @@ function expectErr<T>(result: Result<T>): string {
         throw new Error("Expected parsing to fail");
     }
     return result.error;
+}
+
+export async function testNetworkInterceptorPreservesFetchAndXhrBehavior() {
+    const source = `
+// content.js v7 — document_start network interceptor
+(function () {
+  if (window.__amInstalled) return;
+  window.__amInstalled = true;
+  window.__amCalls = [];
+
+  function store(url, json) {
+    if (!json || typeof json !== 'object') return;
+    window.__amCalls.push({ url, json });
+  }
+
+  const _fetch = window.fetch;
+  window.fetch = async function (...args) {
+    const res = await _fetch.apply(this, args);
+    const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+    try { const text = await res.clone().text(); try { store(url, JSON.parse(text)); } catch (e) {} } catch (e) {}
+    return res;
+  };
+
+  const _open = XMLHttpRequest.prototype.open;
+  const _send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, url, ...r) { this._amUrl = url; return _open.apply(this, [m, url, ...r]); };
+  XMLHttpRequest.prototype.send = function (...a) {
+    this.addEventListener('load', function () {
+      try { store(this._amUrl || '', JSON.parse(this.responseText)); } catch (e) {}
+    });
+    return _send.apply(this, a);
+  };
+})();
+`;
+    const program = expectOk(javascript.parse(source));
+    const filtered = javascript.filter([], program);
+    assert.deepStrictEqual(filtered.errors, []);
+    assert.deepStrictEqual(filtered.value, program);
+
+    const harness = (interceptor: string) => `
+        (async () => {
+            const forwarded = [];
+            const response = { clone() { return { text: async () => '{"ok":true}' }; } };
+            const window = {
+                async fetch(...args) {
+                    if (this !== window) throw new Error("Lost fetch receiver");
+                    forwarded.push(args);
+                    return response;
+                }
+            };
+            class XMLHttpRequest {
+                open(...args) { this.openArgs = args; return "opened"; }
+                send(...args) { this.sendArgs = args; this.load.call(this); return "sent"; }
+                addEventListener(event, callback) { this.load = callback; }
+            }
+            ${interceptor}
+            const installedFetch = window.fetch;
+            ${interceptor}
+            if (window.fetch !== installedFetch) throw new Error("Installed twice");
+            for (const request of ["/string", {url: "/request"}, null]) {
+                if (await window.fetch(request, {method: "GET"}) !== response) {
+                    throw new Error("Lost response identity");
+                }
+            }
+            const xhr = new XMLHttpRequest();
+            xhr.responseText = '{"xhr":true}';
+            const opened = xhr.open("POST", "/xhr", true, "user");
+            const sent = xhr.send("body");
+            return JSON.stringify({
+                calls: window.__amCalls, forwarded,
+                openArgs: xhr.openArgs, sendArgs: xhr.sendArgs, opened, sent
+            });
+        })()
+    `;
+    const expected = {
+        calls: [
+            { url: "/string", json: { ok: true } },
+            { url: "/request", json: { ok: true } },
+            { url: "", json: { ok: true } },
+            { url: "/xhr", json: { xhr: true } },
+        ],
+        forwarded: [
+            ["/string", { method: "GET" }],
+            [{ url: "/request" }, { method: "GET" }],
+            [null, { method: "GET" }],
+        ],
+        openArgs: ["POST", "/xhr", true, "user"],
+        sendArgs: ["body"],
+        opened: "opened",
+        sent: "sent",
+    };
+    for (const input of [
+        source,
+        javascript.generate(filtered.value),
+        javascript.generate(
+            expectOk(javascript.parseTypeScript(source, "content.js")),
+        ),
+    ]) {
+        const result: unknown = await runInNewContext(
+            harness(input),
+            {},
+            { timeout: 1000 },
+        );
+        assert.ok(typeof result === "string");
+        assert.deepStrictEqual(JSON.parse(result), expected);
+    }
+}
+
+export function testOptionalChainsPreserveShortCircuitingAndReceivers() {
+    for (const source of [
+        "obj?.value",
+        "obj?.[key]",
+        "obj?.['value']",
+        "fn?.(1)",
+        "obj?.method(1)",
+        "obj.method?.(1)",
+        "obj?.method?.(1)",
+        "obj?.[key]?.(1)",
+        "obj?.nested.value",
+        "(obj?.nested).value",
+        "((obj?.nested)).value",
+        "(obj?.method)(1)",
+    ]) {
+        const generated = generateProgram(expectOk(parse(`${source};`)));
+        const evaluate = (input: string, value: string): unknown =>
+            runInNewContext(`
+            const obj = ${value};
+            const key = "method";
+            const fn = null;
+            try { JSON.stringify({value: eval(${JSON.stringify(input)})}); }
+            catch (error) { error.name; }
+        `);
+        for (const value of [
+            "null",
+            "({value: 7, nested: {value: 3}, method(x) { return this.value + x; }})",
+            "({method: null})",
+        ]) {
+            assert.strictEqual(
+                evaluate(generated, value),
+                evaluate(source, value),
+                source,
+            );
+        }
+    }
+}
+
+export function testFunctionExpressionsKeepNamesThisAndRestParameters() {
+    const expression = expectOk(
+        parseExpression(
+            "function named(first, ...rest) { return [this.value, named.name, first, rest]; }",
+        ),
+    );
+    assert.strictEqual(expression.kind, "FunctionExpression");
+    const program = expectOk(
+        parse(`
+        const obj = {value: 7};
+        obj.fn = function named(first, ...rest) { return [this.value, named.name, first, rest, arguments.length]; };
+        obj.fn.call(obj, 1, 2, 3);
+    `),
+    );
+    const serialized: unknown = runInNewContext(
+        `JSON.stringify(eval(${JSON.stringify(generateProgram(program))}))`,
+    );
+    assert.ok(typeof serialized === "string");
+    assert.deepStrictEqual(JSON.parse(serialized), [7, "named", 1, [2, 3], 3]);
+    const typed = expectOk(
+        parse(
+            "obj.fn = function named(...args: number[]): number { return args.length; };",
+        ),
+    );
+    assert.match(
+        generateTypeScriptProgram(typed),
+        /function named\(\.\.\.args: number\[\]\): number/,
+    );
+    assert.match(generateProgram(typed), /function named\(\.\.\.args\)/);
+    for (const source of [
+        "function f(...args) { return args.length; } f(1, 2);",
+        "const f = (...args) => { return args.length; }; f(1, 2);",
+        "const obj = {f(...args) { return args.length; }}; obj.f(1, 2);",
+        "class C { f(...args) { return args.length; } } new C().f(1, 2);",
+    ]) {
+        assert.strictEqual(
+            runInNewContext(generateProgram(expectOk(parse(source)))),
+            2,
+        );
+    }
+    assert.strictEqual(
+        typeof runInNewContext(
+            generateProgram(expectOk(parse("(function () {});"))),
+        ),
+        "function",
+    );
+}
+
+export function testJavaScriptTupleInferencePreservesOptionalAndRestElements() {
+    const [declaration] = expectOk(
+        javascript.parseTypeScript(
+            "/** @type {[number, string?, ...boolean[]]} */ const tuple = [1];",
+            "tuple.js",
+        ),
+    );
+    const type = declaration.inferredType;
+    assert.ok(type?.kind === "TupleType");
+    assert.deepStrictEqual(
+        type.elements.map(({ optional, rest }) => ({ optional, rest })),
+        [
+            { optional: false, rest: false },
+            { optional: true, rest: false },
+            { optional: false, rest: true },
+        ],
+    );
 }
 
 export function testTsParseNumberExpression() {
@@ -1431,11 +1643,12 @@ export function testTsConversionErrorIncludesSourceLocation() {
     assert.match(error, /\^/);
 }
 
-export function testTsOptionalChainingNormalizesToPropertyAccess() {
+export function testTsOptionalChainingPreservesOptionalPropertyAccess() {
     assert.deepStrictEqual(expectOk(parseExpression("selected?.value")), {
         kind: "ObjectPropertyExpression",
         object: { kind: "NameLookupExpression", name: "selected" },
         property: { kind: "NameLookupExpression", name: "value" },
+        optional: true,
     });
 }
 
