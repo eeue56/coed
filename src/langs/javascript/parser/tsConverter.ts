@@ -7,6 +7,8 @@ import type {
     BitwiseOperator,
     ChainableExpression,
     ClassDeclaration,
+    ClassicForLoop,
+    ClassicForLoopInit,
     ConstStatement,
     DecoratedDeclaration,
     EnumDeclaration,
@@ -670,32 +672,69 @@ function convertBlockOrSingle(node: ts.Statement, ctx: Ctx): Ast[] {
     return convertStatements([node], ctx);
 }
 
+function convertClassicForInit(
+    initializer: ts.VariableDeclarationList,
+    ctx: Ctx,
+): ClassicForLoop["init"] {
+    const declarations = initializer.declarations;
+    if (declarations.length === 0) {
+        fail("`for` loop initializer must declare at least one variable.");
+    }
+
+    if (declarations.length === 1 && declarations[0].initializer) {
+        const convertedInit = convertVariableStatement(
+            ts.factory.createVariableStatement(undefined, initializer),
+            ctx,
+        );
+        if (
+            convertedInit.kind !== "LetStatement" &&
+            convertedInit.kind !== "ConstStatement"
+        ) {
+            fail("`for` loop initializer must be a variable declaration.");
+        }
+        return convertedInit;
+    }
+
+    const declarationKind =
+        (initializer.flags & ts.NodeFlags.Const) !== 0 ? "const" : "let";
+    return {
+        kind: "ForLoopInit",
+        declarationKind,
+        declarations: declarations.map((declaration) =>
+            convertClassicForInitDeclaration(declaration, ctx),
+        ),
+    };
+}
+
+function convertClassicForInitDeclaration(
+    declaration: ts.VariableDeclaration,
+    ctx: Ctx,
+): ClassicForLoopInit["declarations"][number] {
+    const name = bindingName(declaration.name);
+    const typeAnnotation = sourceType(declaration.type);
+    return {
+        name,
+        ...(declaration.initializer
+            ? { value: convertExpression(declaration.initializer, ctx) }
+            : {}),
+        ...(typeAnnotation ? { typeAnnotation } : {}),
+    };
+}
+
 function convertClassicFor(node: ts.ForStatement, ctx: Ctx): Ast {
     if (!node.initializer || !ts.isVariableDeclarationList(node.initializer)) {
         fail("`for` loop initializer must be a `let`/`const` declaration.");
     }
-    if (
-        node.initializer.declarations.length !== 1 ||
-        !node.condition ||
-        !node.incrementor
-    ) {
+    if (!node.condition || !node.incrementor) {
         fail(
-            "`for` loop must have a single init declarator, condition, and increment.",
+            "`for` loop must have an init declarator, condition, and increment.",
         );
-    }
-
-    const init = convertVariableStatement(
-        ts.factory.createVariableStatement(undefined, node.initializer),
-        ctx,
-    );
-    if (init.kind !== "LetStatement" && init.kind !== "ConstStatement") {
-        fail("`for` loop initializer must be a `let`/`const` declaration.");
     }
 
     const loopCtx = withLoop(ctx);
     return {
         kind: "ClassicForLoop",
-        init,
+        init: convertClassicForInit(node.initializer, ctx),
         condition: convertExpression(node.condition, loopCtx),
         increment: convertExpression(node.incrementor, loopCtx),
         body: convertBlockOrSingle(node.statement, loopCtx),

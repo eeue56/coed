@@ -4,7 +4,9 @@ import { javascript } from "../../../langs/javascript/index.ts";
 import {
     isAst,
     isDeclaration,
+    isExpression,
     type Ast,
+    type ClassicForLoop,
     type Expression,
     type JsNode,
     type Program,
@@ -17,6 +19,33 @@ function expectOk<T>(result: Result<T>): T {
     }
 
     return result.value;
+}
+
+function sanitizeForLoopInit(
+    init: ClassicForLoop["init"],
+    filterRule: FilterRule<JsNode>,
+): ClassicForLoop["init"] | null {
+    if (init.kind !== "ForLoopInit") {
+        const filtered = javascript.filter([filterRule], [init.value]);
+        const value = filtered.value[0];
+        if (!value || !isExpression(value)) return null;
+        return { ...init, value };
+    }
+
+    const declarations = [];
+    for (const declaration of init.declarations) {
+        if (!declaration.value) {
+            declarations.push(declaration);
+            continue;
+        }
+
+        const filtered = javascript.filter([filterRule], [declaration.value]);
+        const value = filtered.value[0];
+        if (!value || !isExpression(value)) return null;
+        declarations.push({ ...declaration, value });
+    }
+
+    return { ...init, declarations };
 }
 
 function sanitizeProgram(
@@ -83,21 +112,18 @@ function sanitizeAst(ast: Ast, filterRule: FilterRule<JsNode>): JsNode | null {
             };
         }
         case "ClassicForLoop": {
-            const initValue = javascript.filter([filterRule], [ast.init.value]);
+            const init = sanitizeForLoopInit(ast.init, filterRule);
+            if (!init) return null;
             const condition = javascript.filter([filterRule], [ast.condition]);
             const increment = javascript.filter([filterRule], [ast.increment]);
 
-            if (
-                initValue.value.length === 0 ||
-                condition.value.length === 0 ||
-                increment.value.length === 0
-            ) {
+            if (condition.value.length === 0 || increment.value.length === 0) {
                 return null;
             }
 
             return {
                 ...ast,
-                init: { ...ast.init, value: initValue.value[0] as Expression },
+                init,
                 condition: condition.value[0] as Expression,
                 increment: increment.value[0] as Expression,
                 body: sanitizeProgram(ast.body, filterRule),

@@ -10,6 +10,8 @@ import {
 import {
     isExpression,
     type Ast,
+    type ClassicForLoop,
+    type ClassicForLoopInit,
     type Expression,
     type Program,
 } from "./types.ts";
@@ -112,7 +114,26 @@ ${methods.join("\n")}
 ${indent(level, "}")}`;
 }
 
-function generateForInit(ast: Ast): string {
+function generateForLoopInitDeclaration(
+    declaration: ClassicForLoopInit["declarations"][number],
+): string {
+    const typeAnnotation = declaration.typeAnnotation
+        ? `: ${renderType(declaration.typeAnnotation)}`
+        : "";
+    const value = declaration.value
+        ? ` = ${generateExpression(declaration.value)}`
+        : "";
+    return `${declaration.name}${typeAnnotation}${value}`;
+}
+
+function generateForInit(ast: ClassicForLoop["init"]): string {
+    if (ast.kind === "ForLoopInit") {
+        const declarations = ast.declarations
+            .map(generateForLoopInitDeclaration)
+            .join(", ");
+        return `${ast.declarationKind} ${declarations}`;
+    }
+
     switch (ast.kind) {
         case "LetStatement": {
             return `let ${ast.name} = ${generateExpression(ast.value)}`;

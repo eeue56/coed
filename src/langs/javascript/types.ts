@@ -543,9 +543,19 @@ export type ForLoopBinding = {
     name: string;
 };
 
+export type ClassicForLoopInit = {
+    kind: "ForLoopInit";
+    declarationKind: "let" | "const";
+    declarations: {
+        name: string;
+        value?: Expression;
+        typeAnnotation?: TypeNode;
+    }[];
+};
+
 export type ClassicForLoop = {
     kind: "ClassicForLoop";
-    init: LetStatement | ConstStatement;
+    init: LetStatement | ConstStatement | ClassicForLoopInit;
     condition: Expression;
     increment: Expression;
     body: Ast[];

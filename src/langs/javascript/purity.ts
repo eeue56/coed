@@ -1,4 +1,5 @@
 import type {
+    ClassicForLoop,
     Expression,
     FunctionDeclaration,
     JsNode,
@@ -136,6 +137,30 @@ function inspectNode(
     } finally {
         activeNodes.delete(node);
     }
+}
+
+function inspectClassicForInit(
+    init: ClassicForLoop["init"],
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    if (init.kind !== "ForLoopInit") {
+        return inspectNode(init, bindings, functions, activeNodes);
+    }
+
+    let purity: Purity = "Pure";
+    for (const declaration of init.declarations) {
+        if (!declaration.value) continue;
+        const valuePurity = inspectNode(
+            declaration.value,
+            bindings,
+            functions,
+            activeNodes,
+        );
+        purity = combinePurity(purity, valuePurity);
+    }
+    return purity;
 }
 
 function inspectNodeMembers(
@@ -429,7 +454,12 @@ function inspectNodeMembers(
         }
         case "ClassicForLoop":
             return combinePurity(
-                inspectNode(node.init, bindings, functions, activeNodes),
+                inspectClassicForInit(
+                    node.init,
+                    bindings,
+                    functions,
+                    activeNodes,
+                ),
                 combinePurity(
                     inspectNode(
                         node.condition,

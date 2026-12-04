@@ -948,6 +948,51 @@ export function testTsParseForLoop() {
     );
 }
 
+export function testTsParseForLoopWithMultipleInitializers() {
+    const program = expectOk(
+        parse("for (var r = 0, i; i = values[r]; r++) {}"),
+    );
+    assert.deepStrictEqual(program, [
+        {
+            kind: "ClassicForLoop",
+            init: {
+                kind: "ForLoopInit",
+                declarationKind: "let",
+                declarations: [
+                    {
+                        name: "r",
+                        value: { kind: "NumberExpression", value: 0 },
+                    },
+                    { name: "i" },
+                ],
+            },
+            condition: {
+                kind: "AssignmentExpression",
+                target: { kind: "NameLookupExpression", name: "i" },
+                value: {
+                    kind: "ArrayAccessExpression",
+                    array: { kind: "NameLookupExpression", name: "values" },
+                    index: { kind: "NameLookupExpression", name: "r" },
+                },
+            },
+            increment: { kind: "IncrementExpression", variable: "r" },
+            body: [],
+        },
+    ]);
+    assert.strictEqual(
+        generateProgram(program),
+        "for (let r = 0, i; i = values[r]; r++) {}",
+    );
+}
+
+export function testTsParseDatawrapperHeightListener() {
+    expectOk(
+        parse(
+            "(function(){function e(){window.addEventListener(`message`,function(e){if(e.data[`datawrapper-height`]!==void 0){var t=document.querySelectorAll(`iframe`);for(var n in e.data[`datawrapper-height`])for(var r=0,i;i=t[r];r++)if(i.contentWindow===e.source){var a=e.data[`datawrapper-height`][n]+`px`;i.style.height=a}}})}e()})();",
+        ),
+    );
+}
+
 export function testTsParseForOfLoop() {
     assert.deepStrictEqual(parse("for (const x of y) { let z = x; }"), {
         kind: "Ok",

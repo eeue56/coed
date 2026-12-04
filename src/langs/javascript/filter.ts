@@ -9,11 +9,108 @@ import {
     isDeclaration,
     isExpression,
     type Ast,
+    type ClassicForLoop,
+    type ClassicForLoopInit,
     type Expression,
     type IfStatement,
     type JsNode,
     type Program,
 } from "./types.ts";
+
+function filterClassicForInit(
+    init: ClassicForLoop["init"],
+    filterRules: FilterRule<JsNode>[],
+): {
+    value: ClassicForLoop["init"] | null;
+    errors: FilterError<JsNode>[];
+} {
+    if (init.kind === "ForLoopInit") {
+        return filterForLoopInit(init, filterRules);
+    }
+
+    const filtered = filterAst(init, filterRules);
+    const declaration = filtered.value[0];
+    if (
+        !declaration ||
+        (declaration.kind !== "LetStatement" &&
+            declaration.kind !== "ConstStatement")
+    ) {
+        return { value: null, errors: filtered.errors };
+    }
+
+    return { value: declaration, errors: filtered.errors };
+}
+
+function filterForLoopInit(
+    init: ClassicForLoopInit,
+    filterRules: FilterRule<JsNode>[],
+): {
+    value: ClassicForLoopInit | null;
+    errors: FilterError<JsNode>[];
+} {
+    const declarations: ClassicForLoopInit["declarations"] = [];
+    const errors: FilterError<JsNode>[] = [];
+
+    for (const declaration of init.declarations) {
+        if (!declaration.value) {
+            declarations.push(declaration);
+            continue;
+        }
+
+        const filtered = filterExpression(declaration.value, filterRules);
+        errors.push(...filtered.errors);
+        const value = filtered.value[0];
+        if (!value || !isExpression(value)) {
+            return { value: null, errors };
+        }
+
+        declarations.push({ ...declaration, value });
+    }
+
+    return { value: { ...init, declarations }, errors };
+}
+
+function filterClassicForLoop(
+    ast: ClassicForLoop,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const init = filterClassicForInit(ast.init, filterRules);
+    const condition = filterExpression(ast.condition, filterRules);
+    const increment = filterExpression(ast.increment, filterRules);
+    const body = filterAsts(ast.body, filterRules);
+    const errors = [
+        ...init.errors,
+        ...condition.errors,
+        ...increment.errors,
+        ...body.errors,
+    ];
+
+    const conditionValue = condition.value[0];
+    const incrementValue = increment.value[0];
+    if (
+        !init.value ||
+        !conditionValue ||
+        !isExpression(conditionValue) ||
+        !incrementValue ||
+        !isExpression(incrementValue) ||
+        !body.value.every(isAst)
+    ) {
+        return { value: [], errors };
+    }
+
+    return {
+        value: [
+            {
+                ...ast,
+                init: init.value,
+                condition: conditionValue,
+                increment: incrementValue,
+                body: body.value,
+            },
+        ],
+        errors,
+    };
+}
 
 /**
  *
@@ -76,58 +173,8 @@ function filterAst(
                 errors,
             };
         }
-        case "ClassicForLoop": {
-            const init = filterAst(ast.init, filterRules);
-            const condition = filterExpression(ast.condition, filterRules);
-            const increment = filterExpression(ast.increment, filterRules);
-            const body = filterAsts(ast.body, filterRules);
-
-            const errors = [
-                ...init.errors,
-                ...condition.errors,
-                ...increment.errors,
-                ...body.errors,
-            ];
-
-            const hasInit = init.value.length > 0;
-            const hasCondition = condition.value.length > 0;
-            const hasIncrement = increment.value.length > 0;
-
-            if (
-                !hasCondition ||
-                !hasIncrement ||
-                !hasInit ||
-                (init.value[0].kind !== "LetStatement" &&
-                    init.value[0].kind !== "ConstStatement")
-            ) {
-                return { value: [], errors };
-            }
-
-            if (!isExpression(condition.value[0])) {
-                return { value: [], errors };
-            }
-
-            if (!isExpression(increment.value[0])) {
-                return { value: [], errors };
-            }
-
-            if (!body.value.every(isAst)) {
-                return { value: [], errors };
-            }
-
-            return {
-                value: [
-                    {
-                        kind: "ClassicForLoop",
-                        init: init.value[0],
-                        condition: condition.value[0],
-                        increment: increment.value[0],
-                        body: body.value,
-                    },
-                ],
-                errors,
-            };
-        }
+        case "ClassicForLoop":
+            return filterClassicForLoop(ast, filterRules);
         case "DoWhileLoop": {
             const condition = filterExpression(ast.condition, filterRules);
             const body = filterAsts(ast.body, filterRules);
