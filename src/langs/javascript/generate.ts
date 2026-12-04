@@ -13,6 +13,7 @@ import {
     type ClassicForLoop,
     type ClassicForLoopInit,
     type Expression,
+    type LetListStatement,
     type Program,
 } from "./types.ts";
 
@@ -506,6 +507,25 @@ export function generateAST(ast: Ast, level: number): string {
     return generateWithJsDoc(ast, level, generateAstContent(ast, level));
 }
 
+function generateVariableDeclarationList(
+    ast: LetListStatement,
+    level: number,
+): string {
+    const declarations: string[] = [];
+    for (const [index, name] of ast.names.entries()) {
+        const value = ast.initializers?.[index]?.value;
+        if (!value) {
+            declarations.push(name);
+            continue;
+        }
+
+        declarations.push(`${name} = ${generateExpression(value)}`);
+    }
+
+    const declarationKind = ast.declarationKind ?? "let";
+    return indent(level, `${declarationKind} ${declarations.join(", ")};`);
+}
+
 function generateAstContent(ast: Ast, level: number): string {
     switch (ast.kind) {
         case "LetStatement": {
@@ -518,7 +538,7 @@ function generateAstContent(ast: Ast, level: number): string {
             );
         }
         case "LetListStatement": {
-            return indent(level, `let ${ast.names.join(", ")};`);
+            return generateVariableDeclarationList(ast, level);
         }
         case "BlockStatement": {
             return indent(level, generateBlock(ast.body, 0));

@@ -17,6 +17,7 @@ import type {
     FunctionDeclaration,
     IfStatement,
     InterfaceDeclaration,
+    LetListStatement,
     LetStatement,
     ObjectPropertyExpression,
     Program,
@@ -559,86 +560,108 @@ function arrowOrFunctionToDeclaration(
     };
 }
 
-function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
-    const list = node.declarationList;
-    const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+function convertVariableDeclarationList(
+    list: ts.VariableDeclarationList,
+    ctx: Ctx,
+): LetListStatement {
+    const result: LetListStatement = {
+        kind: "LetListStatement",
+        jsDoc: [],
+        names: [],
+    };
+    const initializers: NonNullable<LetListStatement["initializers"]> = [];
+    const typeAnnotations: NonNullable<LetListStatement["typeAnnotations"]> =
+        [];
+    let hasInitializer = false;
+    let hasTypeAnnotation = false;
 
-    if (list.declarations.some((d) => !d.initializer)) {
-        return withNodeTypeInfo(
-            {
-                kind: "LetListStatement",
-                jsDoc: [],
-                names: list.declarations.map((d) => bindingName(d.name)),
-                ...(list.declarations.some((declaration) => declaration.type)
-                    ? {
-                          typeAnnotations: list.declarations.map(
-                              (declaration) =>
-                                  sourceType(declaration.type) ?? null,
-                          ),
-                      }
-                    : {}),
-            },
-            list.declarations[0],
-            ctx,
-        );
+    if ((list.flags & ts.NodeFlags.Const) !== 0) {
+        result.declarationKind = "const";
+    } else if ((list.flags & ts.NodeFlags.Let) === 0) {
+        result.declarationKind = "var";
     }
 
-    if (list.declarations.length !== 1) {
-        fail("Only a single declarator with an initializer is supported.");
+    for (const declaration of list.declarations) {
+        result.names.push(bindingName(declaration.name));
+
+        if (declaration.initializer) {
+            hasInitializer = true;
+            initializers.push({
+                value: convertExpression(declaration.initializer, ctx),
+            });
+        } else {
+            initializers.push({});
+        }
+
+        if (declaration.type) hasTypeAnnotation = true;
+        typeAnnotations.push(sourceType(declaration.type) ?? null);
     }
 
-    const decl = list.declarations[0];
-    const name = bindingName(decl.name);
-    const initializer = decl.initializer;
+    if (hasInitializer) result.initializers = initializers;
+    if (hasTypeAnnotation) result.typeAnnotations = typeAnnotations;
+
+    return withNodeTypeInfo(result, list.declarations[0], ctx);
+}
+
+function convertInitializedVariableDeclaration(
+    declaration: ts.VariableDeclaration,
+    isConst: boolean,
+    ctx: Ctx,
+): Ast {
+    const name = bindingName(declaration.name);
+    const initializer = declaration.initializer;
     if (!initializer) {
         fail("Expected an initializer for this declaration.");
     }
+
+    const typeAnnotation = sourceType(declaration.type);
 
     if (
         ts.isArrowFunction(initializer) ||
         ts.isFunctionExpression(initializer)
     ) {
-        const declarationType = sourceType(decl.type);
-        return withNodeTypeInfo(
-            {
-                ...arrowOrFunctionToDeclaration(name, initializer, ctx),
-                ...(declarationType
-                    ? {
-                          variableDeclarationKind: isConst ? "const" : "let",
-                          variableIsArrowFunction:
-                              ts.isArrowFunction(initializer),
-                          variableTypeAnnotation: declarationType,
-                      }
-                    : {}),
-            },
-            decl,
-            ctx,
-        );
+        const result = arrowOrFunctionToDeclaration(name, initializer, ctx);
+        if (typeAnnotation) {
+            result.variableDeclarationKind = "let";
+            if (isConst) result.variableDeclarationKind = "const";
+            result.variableIsArrowFunction = ts.isArrowFunction(initializer);
+            result.variableTypeAnnotation = typeAnnotation;
+        }
+        return withNodeTypeInfo(result, declaration, ctx);
     }
 
     const value = convertExpression(initializer, ctx);
+    if (isConst) {
+        const result: ConstStatement = {
+            kind: "ConstStatement",
+            jsDoc: [],
+            name,
+            value,
+        };
+        if (typeAnnotation) result.typeAnnotation = typeAnnotation;
+        return withNodeTypeInfo(result, declaration, ctx);
+    }
 
-    return withNodeTypeInfo(
-        isConst
-            ? ({
-                  kind: "ConstStatement",
-                  jsDoc: [],
-                  name,
-                  value,
-                  ...(sourceType(decl.type)
-                      ? { typeAnnotation: sourceType(decl.type) }
-                      : {}),
-              } satisfies ConstStatement)
-            : ({
-                  kind: "LetStatement",
-                  jsDoc: [],
-                  name,
-                  value,
-                  ...(sourceType(decl.type)
-                      ? { typeAnnotation: sourceType(decl.type) }
-                      : {}),
-              } satisfies LetStatement),
-        decl,
+    const result: LetStatement = {
+        kind: "LetStatement",
+        jsDoc: [],
+        name,
+        value,
+    };
+    if (typeAnnotation) result.typeAnnotation = typeAnnotation;
+    return withNodeTypeInfo(result, declaration, ctx);
+}
+
+function convertVariableStatement(node: ts.VariableStatement, ctx: Ctx): Ast {
+    const list = node.declarationList;
+    if (list.declarations.length > 1 || !list.declarations[0].initializer) {
+        return convertVariableDeclarationList(list, ctx);
+    }
+
+    const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
+    return convertInitializedVariableDeclaration(
+        list.declarations[0],
+        isConst,
         ctx,
     );
 }

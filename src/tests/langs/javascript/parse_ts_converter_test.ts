@@ -933,6 +933,49 @@ export function testTsParseLetDeclarationList() {
     });
 }
 
+export function testVariableDeclarationListsPreserveInitializersAndOrder() {
+    for (const source of [
+        "const a = 1, b = a + 2; [a, b];",
+        "let a, b = 2, c, d = b + 1; [a, b, c, d];",
+        "function f() { if (true) { var a = 1, b = a + 1; } return b; } f();",
+        "const f = (x) => x + 1, result = f(2); result;",
+    ]) {
+        const generated = generateProgram(expectOk(parse(source)));
+        assert.deepStrictEqual(
+            JSON.stringify(runInNewContext(generated)),
+            JSON.stringify(runInNewContext(source)),
+        );
+        expectOk(parse(generated));
+    }
+
+    const typed = expectOk(
+        parse("export let a, b: number = 2, c: string = 'value';"),
+    );
+    const generatedTypeScript = generateTypeScriptProgram(typed);
+    assert.match(
+        generatedTypeScript,
+        /export let a, b: number = 2, c: string = ["']value["'];/,
+    );
+    assert.doesNotMatch(generateProgram(typed), /: (number|string)/);
+    expectOk(parse(generatedTypeScript));
+}
+
+export function testVariableDeclarationListInitializersAreFilteredAndInspected() {
+    const program = expectOk(parse("const a = 1, b = effect();"));
+    assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) => node.kind !== "FunctionCallExpression",
+                reason: "No calls",
+            },
+        ],
+        program,
+    );
+    assert.strictEqual(filtered.errors.length, 1);
+    assert.doesNotMatch(generateProgram(filtered.value), /effect/);
+}
+
 export function testTsParseIfElseStatements() {
     assert.deepStrictEqual(
         parse("if (x) { let a = 1; } else { const b = 2; }"),

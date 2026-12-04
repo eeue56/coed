@@ -3,6 +3,7 @@ import type {
     Expression,
     FunctionDeclaration,
     JsNode,
+    LetListStatement,
     Program,
     Purity,
 } from "./types.ts";
@@ -163,6 +164,27 @@ function inspectClassicForInit(
     return purity;
 }
 
+function inspectVariableDeclarationList(
+    node: LetListStatement,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    let purity: Purity = "Pure";
+    for (const initializer of node.initializers ?? []) {
+        if (!initializer.value) continue;
+
+        const valuePurity = inspectNode(
+            initializer.value,
+            bindings,
+            functions,
+            activeNodes,
+        );
+        purity = combinePurity(purity, valuePurity);
+    }
+    return purity;
+}
+
 function inspectNodeMembers(
     node: JsNode,
     bindings: Set<string>,
@@ -178,7 +200,6 @@ function inspectNodeMembers(
         case "ThisExpression":
         case "SuperExpression":
         case "NameLookupExpression":
-        case "LetListStatement":
         case "ContinueStatement":
         case "BreakStatement":
         case "ExportNamedStatement":
@@ -186,6 +207,13 @@ function inspectNodeMembers(
         case "InterfaceDeclaration":
         case "TypeAliasDeclaration":
             return "Pure";
+        case "LetListStatement":
+            return inspectVariableDeclarationList(
+                node,
+                bindings,
+                functions,
+                activeNodes,
+            );
         case "EnumDeclaration":
         case "TypeScriptClassMember":
         case "DecoratedDeclaration":

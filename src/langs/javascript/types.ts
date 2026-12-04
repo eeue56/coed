@@ -521,6 +521,8 @@ export type LetListStatement = JsDoc & {
     kind: "LetListStatement";
     names: string[];
     typeAnnotations?: (TypeNode | null)[];
+    declarationKind?: "const" | "var";
+    initializers?: { value?: Expression }[];
 };
 
 export type ConstStatement = JsDoc & {

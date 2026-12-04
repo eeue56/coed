@@ -66,6 +66,21 @@ function prepareObjectFields(
 
     for (const [key, child] of Object.entries(value)) {
         if (shouldSkipJavaScriptTypeField(key, shouldIncludeTypes)) continue;
+        if (
+            value.kind === "LetListStatement" &&
+            key === "typeAnnotations" &&
+            Array.isArray(child)
+        ) {
+            const annotations: unknown[] = [];
+            for (const annotation of child) {
+                annotations.push(
+                    prepareNodeForGeneration(annotation, shouldIncludeTypes),
+                );
+            }
+            prepared[key] = annotations;
+            continue;
+        }
+
         prepared[key] = prepareNodeForGeneration(child, shouldIncludeTypes);
     }
 

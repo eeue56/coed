@@ -14,8 +14,36 @@ import {
     type Expression,
     type IfStatement,
     type JsNode,
+    type LetListStatement,
     type Program,
 } from "./types.ts";
+
+function filterVariableDeclarationList(
+    ast: LetListStatement,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    if (!ast.initializers) return { value: [ast], errors: [] };
+
+    const initializers: NonNullable<LetListStatement["initializers"]> = [];
+    const errors: FilterError<JsNode>[] = [];
+
+    for (const initializer of ast.initializers) {
+        if (!initializer.value) {
+            initializers.push(initializer);
+            continue;
+        }
+
+        const filtered = filterExpression(initializer.value, filterRules);
+        errors.push(...filtered.errors);
+        if (filtered.value.length === 0 || !isExpression(filtered.value[0])) {
+            return { value: [], errors };
+        }
+
+        initializers.push({ value: filtered.value[0] });
+    }
+
+    return { value: [{ ...ast, initializers }], errors };
+}
 
 function filterClassicForInit(
     init: ClassicForLoop["init"],
@@ -340,7 +368,7 @@ function filterAst(
             };
         }
         case "LetListStatement": {
-            return { value: [ast], errors: [] };
+            return filterVariableDeclarationList(ast, filterRules);
         }
         case "ReturnStatement": {
             if (ast.value === null) {
