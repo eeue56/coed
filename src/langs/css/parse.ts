@@ -29,10 +29,11 @@ function selectorStateChange(
 }
 
 export function parseSelector(str: string): Selector {
-    if (str.includes(",")) {
+    const selectors = splitTopLevelSelectors(str);
+    if (selectors.length > 1) {
         return {
             kind: "Multiple",
-            selectors: str.split(",").map(parseSelector),
+            selectors: selectors.map(parseSelector),
         };
     }
 
@@ -99,15 +100,32 @@ export function parseSelector(str: string): Selector {
             case ":": {
                 if (str[i + 1] === ":") {
                     const first = selectorStateChange(buffer, state);
-                    if (!first) {
+                    const selector = combineSelectors(gatheredSelectors, first);
+                    if (!selector) {
                         console.error("Error parsing: '", str, "'");
                         return { kind: "All" };
                     }
                     return {
                         kind: "PsuedoElement",
                         element: str.slice(i + 2),
-                        selector: first,
+                        selector,
                     };
+                }
+
+                const closingParenthesis = findPseudoFunctionEnd(str, i);
+                if (closingParenthesis !== -1) {
+                    const first = selectorStateChange(buffer, state) ?? {
+                        kind: "All",
+                    };
+                    gatheredSelectors.push({
+                        kind: "Psuedo",
+                        psuedo: str.slice(i + 1, closingParenthesis + 1),
+                        selector: first,
+                    });
+                    buffer = [];
+                    state = "Ready";
+                    i = closingParenthesis;
+                    break;
                 }
 
                 const first = selectorStateChange(buffer, state);
@@ -146,6 +164,67 @@ export function parseSelector(str: string): Selector {
     } else {
         return { kind: "Sibling", siblings: gatheredSelectors };
     }
+}
+
+function combineSelectors(
+    gathered: Selector[],
+    current: Selector | null,
+): Selector | null {
+    const selectors = current ? [...gathered, current] : gathered;
+    if (selectors.length === 0) return null;
+    if (selectors.length === 1) return selectors[0];
+    return { kind: "Sibling", siblings: selectors };
+}
+
+function splitTopLevelSelectors(str: string): string[] {
+    const selectors: string[] = [];
+    let start = 0;
+    let depth = 0;
+    let quote = "";
+    for (let index = 0; index < str.length; index++) {
+        const char = str[index];
+        if (quote) {
+            if (char === "\\") index++;
+            else if (char === quote) quote = "";
+        } else if (char === '"' || char === "'") {
+            quote = char;
+        } else if (char === "\\") {
+            index++;
+        } else if (char === "(") {
+            depth++;
+        } else if (char === ")") {
+            depth--;
+        } else if (char === "," && depth === 0) {
+            selectors.push(str.slice(start, index));
+            start = index + 1;
+        }
+    }
+    selectors.push(str.slice(start));
+    return selectors;
+}
+
+function findPseudoFunctionEnd(str: string, colon: number): number {
+    const openingParenthesis = str.indexOf("(", colon + 1);
+    if (openingParenthesis === -1) return -1;
+
+    let depth = 0;
+    let quote = "";
+    for (let index = openingParenthesis; index < str.length; index++) {
+        const char = str[index];
+        if (quote) {
+            if (char === "\\") index++;
+            else if (char === quote) quote = "";
+        } else if (char === '"' || char === "'") {
+            quote = char;
+        } else if (char === "\\") {
+            index++;
+        } else if (char === "(") {
+            depth++;
+        } else if (char === ")" && --depth === 0) {
+            return index;
+        }
+    }
+    return -1;
 }
 
 export function parseDeclaration(str: string): Declaration {

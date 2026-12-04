@@ -291,6 +291,36 @@ h1::before {
     deepStrictEqual(css.generate(actualBlocks.value), input);
 }
 
+export function testFunctionalPseudoElementParsing() {
+    const input = `.dd-app :is(details>summary)::marker { content: "x"; }`;
+    const parsed = css.parse(input);
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+
+    deepStrictEqual(parsed.value[0], {
+        kind: "Regular",
+        selector: {
+            kind: "PsuedoElement",
+            element: "marker",
+            selector: {
+                kind: "Sibling",
+                siblings: [
+                    { kind: "Class", class: "dd-app" },
+                    {
+                        kind: "Psuedo",
+                        psuedo: "is(details>summary)",
+                        selector: { kind: "All" },
+                    },
+                ],
+            },
+        },
+        body: [{ kind: "Property", name: "content", value: '"x"' }],
+    });
+    deepStrictEqual(
+        css.generate(parsed.value),
+        input.replace(` { content: "x"; }`, ` {\n    content: "x";\n}`),
+    );
+}
+
 export function testMultipleParsing() {
     const input = `
 .hello, h1:hover, #world > div {

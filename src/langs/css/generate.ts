@@ -20,6 +20,12 @@ export function selectorToString(selector: Selector): string {
             return selector.siblings.map(selectorToString).join(" ");
         }
         case "Psuedo": {
+            if (
+                selector.selector.kind === "All" &&
+                selector.psuedo.includes("(")
+            ) {
+                return `:${selector.psuedo}`;
+            }
             return `${selectorToString(selector.selector)}:${selector.psuedo}`;
         }
         case "PsuedoElement": {
