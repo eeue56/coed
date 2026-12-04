@@ -844,7 +844,7 @@ export function testTsParseDestructuringDefaultsRestAndForOf() {
     assert.strictEqual(declaration.kind, "ConstStatement");
     const loop = expectOk(parse("for (const [k, v] of xs) { f(k, v); }"))[0];
     assert.strictEqual(loop.kind, "ForInOfLoop");
-    assert.strictEqual(loop.body.length, 3);
+    assert.strictEqual(loop.body.length, 1);
     expectOk(parse("function f(a = 1, { b } = c) { return a; }"));
     expectOk(parse("const o = { [k]: 1 };"));
 }
@@ -1487,6 +1487,241 @@ export function testTsParseForOfLoop() {
             },
         ],
     });
+}
+
+export function testForInOfAssignmentTargetsRoundTrip() {
+    const cases = [
+        `let item = 0; let total = 0;
+         for (item of [1, 2, 3]) { total += item; }
+         total + item;`,
+        `let key = ""; let result = "";
+         for (key in { first: 1, second: 2 }) { result += key; }
+         result + key;`,
+        `let target = { value: 0 }; let count = 0;
+         function getTarget() { count++; return target; }
+         for (getTarget().value of [3, 5]) {}
+         count + target.value;`,
+        `let target = [0]; let index = 0;
+         for (target[index++] of [3, 5]) {}
+         target[0] + target[1] + index;`,
+    ];
+    for (const source of cases) {
+        const program = expectOk(parse(source));
+        const generated = generateProgram(program);
+        assert.strictEqual(runInNewContext(generated), runInNewContext(source));
+        expectOk(parse(generated));
+        expectOk(parse(generateTypeScriptProgram(program)));
+    }
+}
+
+export async function testForAwaitAssignmentTargetRoundTrip() {
+    const source = `async function run() {
+        let value = 0;
+        for await (value of [Promise.resolve(2), Promise.resolve(3)]) {}
+        return value;
+    }
+    run();`;
+    const program = expectOk(parse(source));
+    const generated = generateProgram(program);
+    assert.match(generated, /for await \(value of/);
+    assert.strictEqual(await runInNewContext(generated), 3);
+    expectOk(parse(generated));
+    const declaration = expectOk(
+        parse("async function run(xs) { for await (const x of xs) {} }"),
+    );
+    assert.match(generateProgram(declaration), /for await \(const x of/);
+    assert.strictEqual(javascript.checkPurity(declaration), "HasSideEffects");
+}
+
+export function testForInOfAssignmentTargetsAreFilteredAndInspected() {
+    const program = expectOk(parse("for (target[index()] of values) {}"));
+    assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+    const unchanged = javascript.filter([], program);
+    assert.deepStrictEqual(unchanged.value, program);
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) => node.kind !== "FunctionCallExpression",
+                reason: "No calls",
+            },
+        ],
+        program,
+    );
+    assert.deepStrictEqual(filtered.value, []);
+    assert.strictEqual(filtered.errors.length, 1);
+    const invalidReplacement = javascript.filter(
+        [
+            {
+                shouldKeep: (node) =>
+                    node.kind !== "NameLookupExpression" ||
+                    node.name !== "target",
+                reason: "No names",
+                replacer: () => ({ kind: "NumberExpression", value: 1 }),
+            },
+        ],
+        expectOk(parse("for (target of values) {}")),
+    );
+    assert.deepStrictEqual(invalidReplacement.value, []);
+}
+
+export function testForInOfAssignmentPurity() {
+    for (const [source, expected] of [
+        ["function run(items) { let x = 0; for (x of items) {} }", "Pure"],
+        [
+            "function run(items) { for (external of items) {} }",
+            "ModifiesInputs",
+        ],
+        [
+            "function run(items, target) { for (target.value of items) {} }",
+            "ModifiesInputs",
+        ],
+    ] as const) {
+        assert.strictEqual(
+            javascript.checkPurity(expectOk(parse(source))),
+            expected,
+        );
+    }
+}
+
+export function testForOfDestructuringRoundTripsAndPreservesBehavior() {
+    const cases = [
+        `let result = "";
+         for (const [a = 9, , ...rest] of [new Set([null, 2, 3, 4])]) {
+             result = a + ":" + rest.join(",");
+         }
+         result;`,
+        `let result = "";
+         let key = "x";
+         for (let { [key]: value = 7, nested: { n }, ...rest } of
+              [{ x: null, nested: { n: 4 }, other: 3 }]) {
+             value = 5;
+             result = value + ":" + n + ":" + rest.other;
+         }
+         result;`,
+        `let a = 0; let rest = []; let target = [0]; let i = 0;
+         for ([a = 5, target[i++], ...rest] of [[void 0, 2, 3, 4]]) {}
+         a + ":" + target[0] + ":" + i + ":" + rest.join(",");`,
+        `let value = 0; let rest = {}; let key = "x";
+         for ({ [key]: value = 8, ...rest } of [{ x: null, other: 3 }]) {}
+         value + ":" + rest.other;`,
+        `let result = 0;
+         for (const [,] of [[1], [2]]) { result++; }
+         result;`,
+        `function run() {
+             for (var [value] of [[1], [2]]) {}
+             return value;
+         }
+         run();`,
+        `let value = 0;
+         for (const [value = 1] of [[]]) { value; }
+         value;`,
+        `let result = false;
+         for (const [value = { key: undefined }] of [[]]) {
+             result = value.key === void 0;
+         }
+         result;`,
+        `let a = 0; let b = 0; let calls = 0;
+         for ({ a = (calls++, 5), x: b, x: a } of [{ x: 7 }]) {}
+         a + ":" + b + ":" + calls;`,
+        `let functions = [];
+         for (let [value] of [[1], [2]]) {
+             functions.push(() => value);
+         }
+         functions[0]() + ":" + functions[1]();`,
+        `let value = 0; let rest = [];
+         for ([{ item: [value = 3] }, ...rest] of [[{ item: [] }, 4, 5]]) {}
+         value + ":" + rest.join(",");`,
+        `let order = ""; let target = [0]; let rest = {};
+         function key() { order += "k"; return "x"; }
+         function index() { order += "i"; return 0; }
+         function fallback() { order += "f"; return 4; }
+         for ({ [key()]: target[index()] = fallback(), ...rest } of [{}]) {}
+         order + ":" + target[0];`,
+    ];
+    for (const source of cases) {
+        const program = expectOk(parse(source));
+        const generated = generateProgram(program);
+        assert.strictEqual(
+            runInNewContext(generated),
+            runInNewContext(source),
+            generated,
+        );
+        expectOk(parse(generated));
+        expectOk(parse(generateTypeScriptProgram(program)));
+    }
+}
+
+export function testForOfDestructuringPreservesTypeScriptExpressions() {
+    const source =
+        "for (const [value = 0 as number] of items as number[][]) { value; }";
+    const program = expectOk(parse(source));
+    const typescript = generateTypeScriptProgram(program);
+    assert.match(typescript, /0 as number/);
+    assert.match(typescript, /items as number\[\]\[\]/);
+    expectOk(parse(typescript));
+    assert.doesNotMatch(generateProgram(program), / as number/);
+}
+
+export async function testForAwaitDestructuringRoundTrip() {
+    const source = `async function run() {
+        let total = 0;
+        for await (const [value = 1] of [Promise.resolve([]), Promise.resolve([3])]) {
+            total += value;
+        }
+        return total;
+    }
+    run();`;
+    const generated = generateProgram(expectOk(parse(source)));
+    assert.strictEqual(
+        await runInNewContext(generated),
+        await runInNewContext(source),
+    );
+    expectOk(parse(generated));
+}
+
+export function testForOfDestructuringFiltersAndInspectsExpressions() {
+    for (const source of [
+        "for (const [value = effect()] of items) {}",
+        "for (const { [effect()]: value } of items) {}",
+        "for ([target[effect()]] of items) {}",
+        "for ([, target[effect()], ...rest] of items) {}",
+    ]) {
+        const program = expectOk(parse(source));
+        assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+        assert.deepStrictEqual(javascript.filter([], program).value, program);
+        const filtered = javascript.filter(
+            [
+                {
+                    shouldKeep: (node) =>
+                        node.kind !== "FunctionCallExpression",
+                    reason: "No calls",
+                },
+            ],
+            program,
+        );
+        assert.deepStrictEqual(filtered.value, []);
+        assert.strictEqual(filtered.errors.length, 1);
+    }
+    assert.strictEqual(
+        javascript.checkPurity(
+            expectOk(
+                parse(
+                    "function run(items) { for (const [value] of items) { value; } }",
+                ),
+            ),
+        ),
+        "Pure",
+    );
+    assert.strictEqual(
+        javascript.checkPurity(
+            expectOk(
+                parse(
+                    "function run(items, target) { for ([target.value] of items) {} }",
+                ),
+            ),
+        ),
+        "ModifiesInputs",
+    );
 }
 
 export function testTsParseFunctionDeclaration() {

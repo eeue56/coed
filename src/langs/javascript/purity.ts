@@ -1,13 +1,25 @@
 import type {
+    AssignmentTarget,
     ClassicForLoop,
     Expression,
+    ForArrayPattern,
+    ForDestructuringElement,
+    ForDestructuringPattern,
+    ForDestructuringProperty,
+    ForDestructuringTarget,
+    ForInOfLoop,
     FunctionDeclaration,
     JsNode,
     LetListStatement,
+    ForObjectPattern,
     Program,
     Purity,
 } from "./types.ts";
-import { isJsNode } from "./types.ts";
+import {
+    isForArrayHole,
+    isForDestructuringPattern,
+    isJsNode,
+} from "./types.ts";
 
 const mutatingMethods = new Set([
     "add",
@@ -33,6 +45,48 @@ function combinePurity(left: Purity, right: Purity): Purity {
         return "ModifiesInputs";
     }
     return "Pure";
+}
+
+function addDestructuringElementLocalNames(
+    element: ForDestructuringElement,
+    names: Set<string>,
+): void {
+    const target = element.target;
+    if (target.kind === "NameLookupExpression") {
+        names.add(target.name);
+        return;
+    }
+    if (isForDestructuringPattern(target)) {
+        addDestructuringLocalNames(target, names);
+    }
+}
+
+function addDestructuringLocalNames(
+    pattern: ForDestructuringPattern,
+    names: Set<string>,
+): void {
+    if (pattern.kind === "ForArrayPattern") {
+        for (const element of pattern.elements) {
+            if (isForArrayHole(element)) continue;
+            addDestructuringElementLocalNames(element, names);
+        }
+        return;
+    }
+    for (const property of pattern.properties) {
+        addDestructuringElementLocalNames(property.element, names);
+    }
+}
+
+function addForInOfDeclarationLocalNames(
+    init: ForInOfLoop["init"],
+    names: Set<string>,
+): void {
+    if (!("declarationKind" in init)) return;
+    if ("pattern" in init) {
+        addDestructuringLocalNames(init.pattern, names);
+        return;
+    }
+    names.add(init.name);
 }
 
 function localNames(
@@ -77,6 +131,8 @@ function localNames(
                 for (const name of value.names) {
                     names.add(name);
                 }
+            } else if (value.kind === "ForInOfLoop") {
+                addForInOfDeclarationLocalNames(value.init, names);
             }
         }
         for (const child of Object.values(value)) {
@@ -163,6 +219,213 @@ function inspectClassicForInit(
         purity = combinePurity(purity, valuePurity);
     }
     return purity;
+}
+
+function inspectAssignmentTarget(
+    target: AssignmentTarget,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    const targetPurity = inspectNode(target, bindings, functions, activeNodes);
+    if (target.kind === "NameLookupExpression" && bindings.has(target.name)) {
+        return targetPurity;
+    }
+
+    return combinePurity("ModifiesInputs", targetPurity);
+}
+
+function inspectForInOfInitializer(
+    node: ForInOfLoop,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    if (node.await) return "HasSideEffects";
+    if ("declarationKind" in node.init && "name" in node.init) return "Pure";
+    if ("declarationKind" in node.init) {
+        return inspectForDestructuringPattern(
+            node.init.pattern,
+            true,
+            bindings,
+            functions,
+            activeNodes,
+        );
+    }
+    if (isForDestructuringPattern(node.init)) {
+        return inspectForDestructuringPattern(
+            node.init,
+            false,
+            bindings,
+            functions,
+            activeNodes,
+        );
+    }
+    return inspectAssignmentTarget(node.init, bindings, functions, activeNodes);
+}
+
+function inspectForInOfLoop(
+    node: ForInOfLoop,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    const initializerPurity = inspectForInOfInitializer(
+        node,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    const iterablePurity = inspectNode(
+        node.iterable,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    const bodyPurity = inspectNodes(
+        node.body,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    return combinePurity(
+        initializerPurity,
+        combinePurity(iterablePurity, bodyPurity),
+    );
+}
+
+function inspectForDestructuringTarget(
+    target: ForDestructuringTarget,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    if (isForDestructuringPattern(target)) {
+        return inspectForDestructuringPattern(
+            target,
+            isDeclaration,
+            bindings,
+            functions,
+            activeNodes,
+        );
+    }
+    if (isDeclaration) return "Pure";
+    return inspectAssignmentTarget(target, bindings, functions, activeNodes);
+}
+
+function inspectForDestructuringElement(
+    element: ForDestructuringElement,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    const targetPurity = inspectForDestructuringTarget(
+        element.target,
+        isDeclaration,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    const defaultPurity = inspectOptionalNode(
+        element.defaultValue,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    return combinePurity(targetPurity, defaultPurity);
+}
+
+function inspectForArrayDestructuringPattern(
+    pattern: ForArrayPattern,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    let purity: Purity = "Pure";
+    for (const element of pattern.elements) {
+        if (isForArrayHole(element)) continue;
+        purity = combinePurity(
+            purity,
+            inspectForDestructuringElement(
+                element,
+                isDeclaration,
+                bindings,
+                functions,
+                activeNodes,
+            ),
+        );
+    }
+    return purity;
+}
+
+function inspectForDestructuringProperty(
+    property: ForDestructuringProperty,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    let keyPurity: Purity = "Pure";
+    if (property.key !== null && typeof property.key !== "string") {
+        keyPurity = inspectNode(property.key, bindings, functions, activeNodes);
+    }
+    const elementPurity = inspectForDestructuringElement(
+        property.element,
+        isDeclaration,
+        bindings,
+        functions,
+        activeNodes,
+    );
+    return combinePurity(keyPurity, elementPurity);
+}
+
+function inspectForObjectDestructuringPattern(
+    pattern: ForObjectPattern,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    let purity: Purity = "Pure";
+    for (const property of pattern.properties) {
+        const propertyPurity = inspectForDestructuringProperty(
+            property,
+            isDeclaration,
+            bindings,
+            functions,
+            activeNodes,
+        );
+        purity = combinePurity(purity, propertyPurity);
+    }
+    return purity;
+}
+
+function inspectForDestructuringPattern(
+    pattern: ForDestructuringPattern,
+    isDeclaration: boolean,
+    bindings: Set<string>,
+    functions: Map<string, Purity>,
+    activeNodes: WeakSet<object>,
+): Purity {
+    if (pattern.kind === "ForArrayPattern") {
+        return inspectForArrayDestructuringPattern(
+            pattern,
+            isDeclaration,
+            bindings,
+            functions,
+            activeNodes,
+        );
+    }
+    return inspectForObjectDestructuringPattern(
+        pattern,
+        isDeclaration,
+        bindings,
+        functions,
+        activeNodes,
+    );
 }
 
 function inspectVariableDeclarationList(
@@ -255,7 +518,7 @@ function inspectNodeMembers(
             );
         }
         case "AssignmentExpression": {
-            const targetPurity = inspectNode(
+            const targetPurity = inspectAssignmentTarget(
                 node.target,
                 bindings,
                 functions,
@@ -267,21 +530,7 @@ function inspectNodeMembers(
                 functions,
                 activeNodes,
             );
-            let mutationPurity: Purity;
-            if (
-                node.target.kind === "ObjectPropertyExpression" ||
-                node.target.kind === "ArrayAccessExpression"
-            ) {
-                mutationPurity = "ModifiesInputs";
-            } else if (!bindings.has(node.target.name)) {
-                mutationPurity = "ModifiesInputs";
-            } else {
-                mutationPurity = "Pure";
-            }
-            return combinePurity(
-                mutationPurity,
-                combinePurity(targetPurity, valuePurity),
-            );
+            return combinePurity(targetPurity, valuePurity);
         }
         case "IncrementExpression":
         case "DecrementExpression":
@@ -515,10 +764,7 @@ function inspectNodeMembers(
                 ),
             );
         case "ForInOfLoop":
-            return combinePurity(
-                inspectNode(node.iterable, bindings, functions, activeNodes),
-                inspectNodes(node.body, bindings, functions, activeNodes),
-            );
+            return inspectForInOfLoop(node, bindings, functions, activeNodes);
         case "DoWhileLoop":
             return combinePurity(
                 inspectNode(node.condition, bindings, functions, activeNodes),

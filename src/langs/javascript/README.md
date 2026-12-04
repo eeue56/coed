@@ -37,6 +37,9 @@ Some accepted input is normalized into canonical subset nodes:
     - `if (...) { ... } else if (...) { ... }`
 - Loops:
     - `for (let i = init; condition; increment) { ... }`
+    - `for (const item of items) { ... }` and `for (let key in object) { ... }`
+    - `for (item of items) { ... }` and `for (object[key] in source) { ... }`, assigning to an existing variable or property
+    - `for await (item of asyncItems) { ... }` inside async functions
 - Function declarations:
     - `function name(a, b) { ... }`
     - Rest parameters (`function name(first, ...rest) { ... }`), including in function expressions, arrows, and methods

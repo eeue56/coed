@@ -16,6 +16,13 @@ import type {
     DecoratedDeclaration,
     EnumDeclaration,
     Expression,
+    ForArrayPatternElement,
+    ForDestructuringBinding,
+    ForDestructuringElement,
+    ForDestructuringPattern,
+    ForDestructuringProperty,
+    ForDestructuringTarget,
+    ForInOfLoop,
     ForLoopBinding,
     FunctionDeclaration,
     IfStatement,
@@ -46,6 +53,7 @@ type Ctx = {
     insideFunction: boolean;
     insideForLoop: boolean;
     whileCounter: { value: number };
+    preserveUndefined?: boolean;
 };
 
 function rootCtx(
@@ -766,60 +774,255 @@ function convertClassicFor(node: ts.ForStatement, ctx: Ctx): Ast {
     };
 }
 
-type ConvertedForBinding = { binding: ForLoopBinding; prelude: Ast[] };
+function convertForInOfAssignmentTarget(
+    initializer: ts.Expression,
+    ctx: Ctx,
+): ForDestructuringTarget {
+    if (ts.isArrayLiteralExpression(initializer)) {
+        return {
+            kind: "ForArrayPattern",
+            elements: initializer.elements.map((element) =>
+                convertForAssignmentArrayElement(element, ctx),
+            ),
+        };
+    }
+    if (ts.isObjectLiteralExpression(initializer)) {
+        return {
+            kind: "ForObjectPattern",
+            properties: initializer.properties.map((property) =>
+                convertForAssignmentProperty(property, ctx),
+            ),
+        };
+    }
+    if (ts.isIdentifier(initializer)) {
+        return { kind: "NameLookupExpression", name: initializer.text };
+    }
+
+    return assignmentTarget(convertExpression(initializer, ctx));
+}
+
+function convertForAssignmentArrayElement(
+    element: ts.Expression,
+    ctx: Ctx,
+): ForArrayPatternElement {
+    if (ts.isOmittedExpression(element)) return { kind: "ForArrayHole" };
+    return convertForAssignmentElement(element, ctx);
+}
+
+function convertForAssignmentElement(
+    node: ts.Expression,
+    ctx: Ctx,
+): ForDestructuringElement {
+    if (ts.isSpreadElement(node)) {
+        return {
+            target: convertForInOfAssignmentTarget(node.expression, ctx),
+            rest: true,
+        };
+    }
+    if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+        const value = convertExpression(node.right, ctx);
+        return {
+            target: convertForInOfAssignmentTarget(node.left, ctx),
+            defaultValue: preserveAssignmentValueParentheses(node.right, value),
+        };
+    }
+    return { target: convertForInOfAssignmentTarget(node, ctx) };
+}
+
+function convertForPatternKey(
+    name: ts.PropertyName,
+    ctx: Ctx,
+): string | Expression {
+    if (ts.isComputedPropertyName(name)) {
+        return convertExpression(name.expression, ctx);
+    }
+    return name.getText(ctx.sourceFile);
+}
+
+function convertForAssignmentProperty(
+    property: ts.ObjectLiteralElementLike,
+    ctx: Ctx,
+): ForDestructuringProperty {
+    if (ts.isSpreadAssignment(property)) {
+        return {
+            key: null,
+            element: {
+                target: convertForInOfAssignmentTarget(
+                    property.expression,
+                    ctx,
+                ),
+                rest: true,
+            },
+        };
+    }
+    if (ts.isShorthandPropertyAssignment(property)) {
+        const element: ForDestructuringElement = {
+            target: { kind: "NameLookupExpression", name: property.name.text },
+        };
+        if (property.objectAssignmentInitializer) {
+            const value = convertExpression(
+                property.objectAssignmentInitializer,
+                ctx,
+            );
+            element.defaultValue = preserveAssignmentValueParentheses(
+                property.objectAssignmentInitializer,
+                value,
+            );
+        }
+        return { key: property.name.getText(ctx.sourceFile), element };
+    }
+    if (!ts.isPropertyAssignment(property)) {
+        fail("Unsupported destructuring assignment property.");
+    }
+    return {
+        key: convertForPatternKey(property.name, ctx),
+        element: convertForAssignmentElement(property.initializer, ctx),
+    };
+}
+
+function convertForBindingElement(
+    element: ts.BindingElement,
+    ctx: Ctx,
+): ForDestructuringElement {
+    const target = convertForBindingTarget(element.name, ctx);
+    const result: ForDestructuringElement = { target };
+    if (element.dotDotDotToken) result.rest = true;
+    if (element.initializer) {
+        const value = convertExpression(element.initializer, ctx);
+        result.defaultValue = preserveAssignmentValueParentheses(
+            element.initializer,
+            value,
+        );
+    }
+    return result;
+}
+
+function convertForBindingProperty(
+    element: ts.BindingElement,
+    ctx: Ctx,
+): ForDestructuringProperty {
+    if (element.dotDotDotToken) {
+        return {
+            key: null,
+            element: convertForBindingElement(element, ctx),
+        };
+    }
+    const key = element.propertyName ?? element.name;
+    if (ts.isArrayBindingPattern(key) || ts.isObjectBindingPattern(key)) {
+        fail("Destructuring property requires a key.");
+    }
+    return {
+        key: convertForPatternKey(key, ctx),
+        element: convertForBindingElement(element, ctx),
+    };
+}
+
+function convertForBindingTarget(
+    name: ts.BindingName,
+    ctx: Ctx,
+): ForDestructuringTarget {
+    if (ts.isIdentifier(name)) {
+        return { kind: "NameLookupExpression", name: name.text };
+    }
+    return convertForBindingPattern(name, ctx);
+}
+
+function convertForBindingArrayElement(
+    element: ts.ArrayBindingElement,
+    ctx: Ctx,
+): ForArrayPatternElement {
+    if (ts.isOmittedExpression(element)) return { kind: "ForArrayHole" };
+    return convertForBindingElement(element, ctx);
+}
+
+function convertForBindingPattern(
+    pattern: ts.ArrayBindingPattern | ts.ObjectBindingPattern,
+    ctx: Ctx,
+): ForDestructuringPattern {
+    if (ts.isArrayBindingPattern(pattern)) {
+        return {
+            kind: "ForArrayPattern",
+            elements: pattern.elements.map((element) =>
+                convertForBindingArrayElement(element, ctx),
+            ),
+        };
+    }
+    return {
+        kind: "ForObjectPattern",
+        properties: pattern.elements.map((element) =>
+            convertForBindingProperty(element, ctx),
+        ),
+    };
+}
+
+function forLoopDeclarationKind(
+    initializer: ts.VariableDeclarationList,
+): ForLoopBinding["declarationKind"] {
+    if ((initializer.flags & ts.NodeFlags.Const) !== 0) return "const";
+    return "let";
+}
+
+function forDestructuringDeclarationKind(
+    initializer: ts.VariableDeclarationList,
+): ForDestructuringBinding["declarationKind"] {
+    if ((initializer.flags & ts.NodeFlags.BlockScoped) === 0) return "var";
+    return forLoopDeclarationKind(initializer);
+}
 
 function forLoopBinding(
     initializer: ts.ForInitializer,
     ctx: Ctx,
-): ConvertedForBinding {
-    if (
-        !ts.isVariableDeclarationList(initializer) ||
-        initializer.declarations.length !== 1
-    ) {
+): ForInOfLoop["init"] {
+    if (!ts.isVariableDeclarationList(initializer)) {
+        const patternCtx = { ...ctx, preserveUndefined: true };
+        return convertForInOfAssignmentTarget(initializer, patternCtx);
+    }
+    if (initializer.declarations.length !== 1) {
         fail(
             "`for...in`/`for...of` initializer must declare a single variable.",
         );
     }
-    const declarationKind =
-        (initializer.flags & ts.NodeFlags.Const) !== 0 ? "const" : "let";
     const target = initializer.declarations[0].name;
     if (ts.isIdentifier(target)) {
-        return { binding: { declarationKind, name: target.text }, prelude: [] };
+        return {
+            declarationKind: forLoopDeclarationKind(initializer),
+            name: target.text,
+        };
     }
-
-    const name = nextTempName("__for", ctx);
+    const patternCtx = { ...ctx, preserveUndefined: true };
+    const pattern = convertForBindingPattern(target, patternCtx);
     return {
-        binding: { declarationKind: "const", name },
-        prelude: bindingPatternStatements(
-            target,
-            { kind: "NameLookupExpression", name },
-            declarationKind,
-            ctx,
-        ),
+        declarationKind: forDestructuringDeclarationKind(initializer),
+        pattern,
     };
 }
 
 function convertForOf(node: ts.ForOfStatement, ctx: Ctx): Ast {
     const loopCtx = withLoop(ctx);
-    const { binding, prelude } = forLoopBinding(node.initializer, ctx);
-    return {
+    const binding = forLoopBinding(node.initializer, ctx);
+    const loop: ForInOfLoop = {
         kind: "ForInOfLoop",
         init: binding,
         operator: "of",
         iterable: convertExpression(node.expression, loopCtx),
-        body: [...prelude, ...convertBlockOrSingle(node.statement, loopCtx)],
+        body: convertBlockOrSingle(node.statement, loopCtx),
     };
+    if (node.awaitModifier) loop.await = true;
+    return loop;
 }
 
 function convertForIn(node: ts.ForInStatement, ctx: Ctx): Ast {
     const loopCtx = withLoop(ctx);
-    const { binding, prelude } = forLoopBinding(node.initializer, ctx);
+    const binding = forLoopBinding(node.initializer, ctx);
     return {
         kind: "ForInOfLoop",
         init: binding,
         operator: "in",
         iterable: convertExpression(node.expression, loopCtx),
-        body: [...prelude, ...convertBlockOrSingle(node.statement, loopCtx)],
+        body: convertBlockOrSingle(node.statement, loopCtx),
     };
 }
 
@@ -2105,9 +2308,10 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
         return { kind: "SuperExpression" };
 
     if (ts.isIdentifier(node)) {
-        return node.text === "undefined"
-            ? { kind: "NullExpression" }
-            : { kind: "NameLookupExpression", name: node.text };
+        if (node.text === "undefined" && !ctx.preserveUndefined) {
+            return { kind: "NullExpression" };
+        }
+        return { kind: "NameLookupExpression", name: node.text };
     }
 
     if (ts.isArrayLiteralExpression(node)) {

@@ -9,12 +9,21 @@ import {
 } from "./generate/utils/transpile.ts";
 import {
     isExpression,
+    isForArrayHole,
+    isForDestructuringPattern,
     type Ast,
     type ClassDeclaration,
     type ClassExpression,
     type ClassicForLoop,
     type ClassicForLoopInit,
     type Expression,
+    type ForArrayPattern,
+    type ForArrayPatternElement,
+    type ForDestructuringElement,
+    type ForDestructuringPattern,
+    type ForDestructuringProperty,
+    type ForDestructuringTarget,
+    type ForInOfLoop,
     type LetListStatement,
     type Program,
 } from "./types.ts";
@@ -167,6 +176,90 @@ function generateForInit(ast: ClassicForLoop["init"]): string {
         default:
             return generateExpression(ast);
     }
+}
+
+function generateForDestructuringTarget(
+    target: ForDestructuringTarget,
+): string {
+    if (isForDestructuringPattern(target)) {
+        return generateForDestructuringPattern(target);
+    }
+
+    return generateExpression(target);
+}
+
+function generateForDestructuringElement(
+    element: ForDestructuringElement,
+): string {
+    let target = generateForDestructuringTarget(element.target);
+    if (element.rest) target = `...${target}`;
+    if (element.defaultValue) {
+        target += ` = ${generateExpression(element.defaultValue)}`;
+    }
+    return target;
+}
+
+function generateForDestructuringProperty(
+    property: ForDestructuringProperty,
+): string {
+    const element = generateForDestructuringElement(property.element);
+    if (property.key === null) return element;
+    if (typeof property.key === "string") {
+        return `${escapeScriptEndTag(property.key)}: ${element}`;
+    }
+
+    return `[${generateExpression(property.key)}]: ${element}`;
+}
+
+function generateForArrayPatternElement(
+    element: ForArrayPatternElement,
+): string {
+    if (isForArrayHole(element)) return "";
+    return generateForDestructuringElement(element);
+}
+
+function generateForArrayPattern(pattern: ForArrayPattern): string {
+    const elements = pattern.elements.map(generateForArrayPatternElement);
+    let content = elements.join(", ");
+    const lastElement = pattern.elements[pattern.elements.length - 1];
+    if (pattern.elements.length > 0 && isForArrayHole(lastElement)) {
+        content += ",";
+    }
+
+    return `[${content}]`;
+}
+
+function generateForDestructuringPattern(
+    pattern: ForDestructuringPattern,
+): string {
+    if (pattern.kind === "ForArrayPattern") {
+        return generateForArrayPattern(pattern);
+    }
+
+    const properties = pattern.properties.map(generateForDestructuringProperty);
+    return `{ ${properties.join(", ")} }`;
+}
+
+function generateForInOfInitializer(init: ForInOfLoop["init"]): string {
+    if ("declarationKind" in init && "name" in init) {
+        return `${init.declarationKind} ${init.name}`;
+    }
+    if ("declarationKind" in init) {
+        return `${init.declarationKind} ${generateForDestructuringPattern(init.pattern)}`;
+    }
+    return generateForDestructuringTarget(init);
+}
+
+function generateForInOfLoop(ast: ForInOfLoop, level: number): string {
+    const initializer = generateForInOfInitializer(ast.init);
+    const iterable = generateExpression(ast.iterable);
+    const body = generateBlock(ast.body, level);
+    let awaitKeyword = "";
+    if (ast.await) awaitKeyword = " await";
+    return indent(
+        level,
+        `for${awaitKeyword} (${initializer} ${ast.operator} ${iterable}) ${body}`,
+    );
 }
 
 function additionExpressionTermCount(expression: Expression): number {
@@ -607,12 +700,8 @@ function generateAstContent(ast: Ast, level: number): string {
                 `if (${generateExpression(ast.condition)}) ${generateBlock(ast.thenBranch, level)}`,
             );
         }
-        case "ForInOfLoop": {
-            return indent(
-                level,
-                `for (${ast.init.declarationKind} ${ast.init.name} ${ast.operator} ${generateExpression(ast.iterable)}) ${generateBlock(ast.body, level)}`,
-            );
-        }
+        case "ForInOfLoop":
+            return generateForInOfLoop(ast, level);
         case "ClassicForLoop": {
             return indent(
                 level,

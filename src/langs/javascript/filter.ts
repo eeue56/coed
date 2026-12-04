@@ -8,12 +8,21 @@ import {
     isAst,
     isDeclaration,
     isExpression,
+    isForArrayHole,
+    isForDestructuringPattern,
     type Ast,
     type ClassDeclaration,
     type ClassExpression,
     type ClassicForLoop,
     type ClassicForLoopInit,
     type Expression,
+    type ForArrayPattern,
+    type ForDestructuringElement,
+    type ForDestructuringPattern,
+    type ForDestructuringProperty,
+    type ForDestructuringTarget,
+    type ForInOfLoop,
+    type ForObjectPattern,
     type IfStatement,
     type JsNode,
     type LetListStatement,
@@ -184,6 +193,202 @@ function filterClassicForLoop(
     };
 }
 
+function filterForInOfInitializer(
+    init: ForInOfLoop["init"],
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForInOfLoop["init"] | null, JsNode> {
+    if (!("declarationKind" in init)) {
+        return filterForDestructuringTarget(init, false, filterRules);
+    }
+    if (!("pattern" in init)) return { value: init, errors: [] };
+
+    const pattern = filterForDestructuringPattern(
+        init.pattern,
+        true,
+        filterRules,
+    );
+    if (!pattern.value) return { value: null, errors: pattern.errors };
+    return {
+        value: { ...init, pattern: pattern.value },
+        errors: pattern.errors,
+    };
+}
+
+function filterForDestructuringTarget(
+    target: ForDestructuringTarget,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForDestructuringTarget | null, JsNode> {
+    if (isForDestructuringPattern(target)) {
+        return filterForDestructuringPattern(
+            target,
+            isDeclaration,
+            filterRules,
+        );
+    }
+    if (isDeclaration) return { value: target, errors: [] };
+
+    const filtered = filterExpression(target, filterRules);
+    if (filtered.value.length === 0) {
+        return { value: null, errors: filtered.errors };
+    }
+
+    const replacement = filtered.value[0];
+    if (
+        replacement.kind !== "NameLookupExpression" &&
+        replacement.kind !== "ObjectPropertyExpression" &&
+        replacement.kind !== "ArrayAccessExpression"
+    ) {
+        return { value: null, errors: filtered.errors };
+    }
+
+    return { value: replacement, errors: filtered.errors };
+}
+
+function filterForDestructuringElement(
+    element: ForDestructuringElement,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForDestructuringElement | null, JsNode> {
+    const target = filterForDestructuringTarget(
+        element.target,
+        isDeclaration,
+        filterRules,
+    );
+    const errors = [...target.errors];
+    let defaultValue = element.defaultValue;
+    if (defaultValue) {
+        const filtered = filterExpression(defaultValue, filterRules);
+        errors.push(...filtered.errors);
+        if (filtered.value.length === 0 || !isExpression(filtered.value[0])) {
+            return { value: null, errors };
+        }
+        defaultValue = filtered.value[0];
+    }
+    if (!target.value) return { value: null, errors };
+    const filteredElement = { ...element, target: target.value };
+    if (defaultValue) filteredElement.defaultValue = defaultValue;
+    return { value: filteredElement, errors };
+}
+
+function filterForArrayDestructuringPattern(
+    pattern: ForArrayPattern,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForArrayPattern | null, JsNode> {
+    const errors: FilterError<JsNode>[] = [];
+    const elements: ForArrayPattern["elements"] = [];
+    for (const element of pattern.elements) {
+        if (isForArrayHole(element)) {
+            elements.push(element);
+            continue;
+        }
+        const filtered = filterForDestructuringElement(
+            element,
+            isDeclaration,
+            filterRules,
+        );
+        errors.push(...filtered.errors);
+        if (!filtered.value) return { value: null, errors };
+        elements.push(filtered.value);
+    }
+    return { value: { ...pattern, elements }, errors };
+}
+
+function filterForDestructuringProperty(
+    property: ForDestructuringProperty,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForDestructuringProperty | null, JsNode> {
+    const errors: FilterError<JsNode>[] = [];
+    let key = property.key;
+    if (key !== null && typeof key !== "string") {
+        const filteredKey = filterExpression(key, filterRules);
+        errors.push(...filteredKey.errors);
+        if (
+            filteredKey.value.length === 0 ||
+            !isExpression(filteredKey.value[0])
+        ) {
+            return { value: null, errors };
+        }
+        key = filteredKey.value[0];
+    }
+
+    const element = filterForDestructuringElement(
+        property.element,
+        isDeclaration,
+        filterRules,
+    );
+    errors.push(...element.errors);
+    if (!element.value) return { value: null, errors };
+    return { value: { key, element: element.value }, errors };
+}
+
+function filterForObjectDestructuringPattern(
+    pattern: ForObjectPattern,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForObjectPattern | null, JsNode> {
+    const errors: FilterError<JsNode>[] = [];
+    const properties: ForDestructuringProperty[] = [];
+    for (const property of pattern.properties) {
+        const filtered = filterForDestructuringProperty(
+            property,
+            isDeclaration,
+            filterRules,
+        );
+        errors.push(...filtered.errors);
+        if (!filtered.value) return { value: null, errors };
+        properties.push(filtered.value);
+    }
+    return { value: { ...pattern, properties }, errors };
+}
+
+function filterForDestructuringPattern(
+    pattern: ForDestructuringPattern,
+    isDeclaration: boolean,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<ForDestructuringPattern | null, JsNode> {
+    if (pattern.kind === "ForArrayPattern") {
+        return filterForArrayDestructuringPattern(
+            pattern,
+            isDeclaration,
+            filterRules,
+        );
+    }
+
+    return filterForObjectDestructuringPattern(
+        pattern,
+        isDeclaration,
+        filterRules,
+    );
+}
+
+function filterForInOfLoop(
+    ast: ForInOfLoop,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const init = filterForInOfInitializer(ast.init, filterRules);
+    const iterable = filterExpression(ast.iterable, filterRules);
+    const body = filterAsts(ast.body, filterRules);
+    const errors = [...init.errors, ...iterable.errors, ...body.errors];
+
+    if (!init.value || iterable.value.length === 0) {
+        return { value: [], errors };
+    }
+    if (!isExpression(iterable.value[0]) || !body.value.every(isAst)) {
+        return { value: [], errors };
+    }
+
+    const filteredLoop: ForInOfLoop = {
+        ...ast,
+        init: init.value,
+        iterable: iterable.value[0],
+        body: body.value,
+    };
+    return { value: [filteredLoop], errors };
+}
+
 /**
  *
  * @param ast ast to filter
@@ -217,34 +422,8 @@ function filterAst(
                 errors: expression.errors,
             };
         }
-        case "ForInOfLoop": {
-            const iterable = filterExpression(ast.iterable, filterRules);
-            const body = filterAsts(ast.body, filterRules);
-            const errors = [...iterable.errors, ...body.errors];
-
-            if (iterable.value.length === 0) {
-                return { value: [], errors };
-            }
-
-            if (!isExpression(iterable.value[0])) {
-                return { value: [], errors };
-            }
-
-            if (!body.value.every(isAst)) {
-                return { value: [], errors };
-            }
-
-            return {
-                value: [
-                    {
-                        ...ast,
-                        iterable: iterable.value[0],
-                        body: body.value,
-                    },
-                ],
-                errors,
-            };
-        }
+        case "ForInOfLoop":
+            return filterForInOfLoop(ast, filterRules);
         case "ClassicForLoop":
             return filterClassicForLoop(ast, filterRules);
         case "DoWhileLoop": {

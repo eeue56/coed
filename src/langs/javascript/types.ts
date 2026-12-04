@@ -552,6 +552,52 @@ export type ForLoopBinding = {
     name: string;
 };
 
+export type ForDestructuringElement = {
+    target: ForDestructuringTarget;
+    defaultValue?: Expression;
+    rest?: boolean;
+};
+
+export type ForArrayHole = { kind: "ForArrayHole" };
+export type ForArrayPatternElement = ForDestructuringElement | ForArrayHole;
+
+export type ForArrayPattern = {
+    kind: "ForArrayPattern";
+    elements: ForArrayPatternElement[];
+};
+
+export type ForDestructuringProperty = {
+    key: string | Expression | null;
+    element: ForDestructuringElement;
+};
+
+export type ForObjectPattern = {
+    kind: "ForObjectPattern";
+    properties: ForDestructuringProperty[];
+};
+
+export type ForDestructuringPattern = ForArrayPattern | ForObjectPattern;
+export type ForDestructuringTarget = AssignmentTarget | ForDestructuringPattern;
+
+export function isForDestructuringPattern(
+    target: ForDestructuringTarget,
+): target is ForDestructuringPattern {
+    return (
+        target.kind === "ForArrayPattern" || target.kind === "ForObjectPattern"
+    );
+}
+
+export function isForArrayHole(
+    element: ForArrayPatternElement,
+): element is ForArrayHole {
+    return "kind" in element;
+}
+
+export type ForDestructuringBinding = {
+    declarationKind: "let" | "const" | "var";
+    pattern: ForDestructuringPattern;
+};
+
 export type ClassicForLoopInit = {
     kind: "ForLoopInit";
     declarationKind: "let" | "const";
@@ -573,8 +619,9 @@ export type ClassicForLoop = {
 
 export type ForInOfLoop = {
     kind: "ForInOfLoop";
-    init: ForLoopBinding;
+    init: ForLoopBinding | ForDestructuringBinding | ForDestructuringTarget;
     operator: "in" | "of";
+    await?: boolean;
     iterable: Expression;
     body: Ast[];
 };
