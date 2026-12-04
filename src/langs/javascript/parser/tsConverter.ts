@@ -1634,6 +1634,14 @@ const BINARY_OPERATOR_MAP: Partial<Record<ts.SyntaxKind, Expression["kind"]>> =
         [ts.SyntaxKind.GreaterThanEqualsToken]: "MoreThanOrEqualExpression",
     };
 
+const ASSIGNMENT_OPERATOR_MAP: Partial<
+    Record<ts.SyntaxKind, NonNullable<AssignmentExpression["operator"]>>
+> = {
+    [ts.SyntaxKind.QuestionQuestionEqualsToken]: "??=",
+    [ts.SyntaxKind.BarEqualsToken]: "|=",
+    [ts.SyntaxKind.CaretEqualsToken]: "^=",
+};
+
 function preserveAssignmentValueParentheses(
     source: ts.Expression,
     value: Expression,
@@ -1647,20 +1655,18 @@ function preserveAssignmentValueParentheses(
 function convertAssignmentExpression(
     node: ts.BinaryExpression,
     ctx: Ctx,
+    operator?: AssignmentExpression["operator"],
 ): AssignmentExpression {
     const target = assignmentTarget(convertExpression(node.left, ctx));
     const value = convertExpression(node.right, ctx);
 
-    if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (operator === undefined) {
         return { kind: "AssignmentExpression", target, value };
     }
 
     return {
         kind: "AssignmentExpression",
-        operator:
-            node.operatorToken.kind === ts.SyntaxKind.BarEqualsToken
-                ? "|="
-                : "??=",
+        operator,
         target,
         value: preserveAssignmentValueParentheses(node.right, value),
     };
@@ -1669,12 +1675,13 @@ function convertAssignmentExpression(
 function convertBinary(node: ts.BinaryExpression, ctx: Ctx): Expression {
     const operator = node.operatorToken.kind;
 
-    if (
-        operator === ts.SyntaxKind.EqualsToken ||
-        operator === ts.SyntaxKind.QuestionQuestionEqualsToken ||
-        operator === ts.SyntaxKind.BarEqualsToken
-    ) {
+    if (operator === ts.SyntaxKind.EqualsToken) {
         return convertAssignmentExpression(node, ctx);
+    }
+
+    const assignmentOperator = ASSIGNMENT_OPERATOR_MAP[operator];
+    if (assignmentOperator) {
+        return convertAssignmentExpression(node, ctx, assignmentOperator);
     }
 
     if (

@@ -228,7 +228,7 @@ export type AssignmentTarget =
 
 export type AssignmentExpression = {
     kind: "AssignmentExpression";
-    operator?: "??=" | "|=";
+    operator?: "??=" | "|=" | "^=";
     target: AssignmentTarget;
     value: Expression;
 };

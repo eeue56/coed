@@ -85,7 +85,7 @@ Some accepted input is normalized into canonical subset nodes:
 - Logical operators:
     - `&&`, `||`
     - Standard precedence (`&&` before `||`)
-- Assignment operators: `=`, `+=`, `-=`, `??=`, `|=`
+- Assignment operators: `=`, `+=`, `-=`, `??=`, `|=`, `^=`
 - Postfix operators:
     - `name++`, `name--`
 
