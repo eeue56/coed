@@ -206,12 +206,32 @@ export function testFilterAstsFiltersFunctionAndIfBranchesRecursively() {
                     kind: "IfStatement",
                     condition: { kind: "NameLookupExpression", name: "ok" },
                     thenBranch: [
-                        { kind: "LetStatement", jsDoc: [], name: "a", value: one },
-                        { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+                        {
+                            kind: "LetStatement",
+                            jsDoc: [],
+                            name: "a",
+                            value: one,
+                        },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "b",
+                            value: two,
+                        },
                     ],
                     elseBranch: [
-                        { kind: "ConstStatement", jsDoc: [], name: "c", value: one },
-                        { kind: "LetStatement", jsDoc: [], name: "d", value: two },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "c",
+                            value: one,
+                        },
+                        {
+                            kind: "LetStatement",
+                            jsDoc: [],
+                            name: "d",
+                            value: two,
+                        },
                     ],
                 },
             ],
@@ -230,10 +250,20 @@ export function testFilterAstsFiltersFunctionAndIfBranchesRecursively() {
                     kind: "IfStatement",
                     condition: { kind: "NameLookupExpression", name: "ok" },
                     thenBranch: [
-                        { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "b",
+                            value: two,
+                        },
                     ],
                     elseBranch: [
-                        { kind: "ConstStatement", jsDoc: [], name: "c", value: one },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "c",
+                            value: one,
+                        },
                     ],
                 },
             ],
@@ -252,10 +282,20 @@ export function testFilterAstsFiltersFunctionAndIfBranchesRecursively() {
                     kind: "IfStatement",
                     condition: { kind: "NameLookupExpression", name: "ok" },
                     thenBranch: [
-                        { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "b",
+                            value: two,
+                        },
                     ],
                     elseBranch: [
-                        { kind: "LetStatement", jsDoc: [], name: "d", value: two },
+                        {
+                            kind: "LetStatement",
+                            jsDoc: [],
+                            name: "d",
+                            value: two,
+                        },
                     ],
                 },
             ],
@@ -285,12 +325,32 @@ export function testFilterAstsFiltersFunctionAndIfBranchesRecursively() {
                     kind: "IfStatement",
                     condition: { kind: "NameLookupExpression", name: "ok" },
                     thenBranch: [
-                        { kind: "LetStatement", jsDoc: [], name: "a", value: threes },
-                        { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+                        {
+                            kind: "LetStatement",
+                            jsDoc: [],
+                            name: "a",
+                            value: threes,
+                        },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "b",
+                            value: two,
+                        },
                     ],
                     elseBranch: [
-                        { kind: "ConstStatement", jsDoc: [], name: "c", value: threes },
-                        { kind: "LetStatement", jsDoc: [], name: "d", value: two },
+                        {
+                            kind: "ConstStatement",
+                            jsDoc: [],
+                            name: "c",
+                            value: threes,
+                        },
+                        {
+                            kind: "LetStatement",
+                            jsDoc: [],
+                            name: "d",
+                            value: two,
+                        },
                     ],
                 },
             ],
@@ -314,7 +374,9 @@ export function testFilterAstsHandlesIfStatementWithoutElseBranch() {
         {
             kind: "IfStatement",
             condition: { kind: "BooleanExpression", value: true },
-            thenBranch: [{ kind: "ConstStatement", jsDoc: [], name: "b", value: two }],
+            thenBranch: [
+                { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+            ],
         },
     ]);
 
@@ -322,7 +384,9 @@ export function testFilterAstsHandlesIfStatementWithoutElseBranch() {
         {
             kind: "IfStatement",
             condition: { kind: "BooleanExpression", value: true },
-            thenBranch: [{ kind: "ConstStatement", jsDoc: [], name: "b", value: two }],
+            thenBranch: [
+                { kind: "ConstStatement", jsDoc: [], name: "b", value: two },
+            ],
         },
     ]);
 
@@ -346,7 +410,9 @@ export function testFilterAstsCanRemoveContainerNodes() {
             name: "outer",
             isAsync: false,
             parameters: [],
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "x", value: one }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "x", value: one },
+            ],
         },
         {
             kind: "ClassicForLoop",
@@ -357,7 +423,9 @@ export function testFilterAstsCanRemoveContainerNodes() {
                 right: { kind: "NumberExpression", value: 2 },
             },
             increment: { kind: "IncrementExpression", variable: "i" },
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "y", value: two }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "y", value: two },
+            ],
         },
         { kind: "ConstStatement", jsDoc: [], name: "z", value: one },
     ];
@@ -375,7 +443,9 @@ export function testFilterAstsCanRemoveContainerNodes() {
             name: "outer",
             isAsync: false,
             parameters: [],
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "x", value: threes }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "x", value: threes },
+            ],
         },
         {
             kind: "ClassicForLoop",
@@ -386,7 +456,9 @@ export function testFilterAstsCanRemoveContainerNodes() {
                 right: { kind: "NumberExpression", value: 2 },
             },
             increment: { kind: "IncrementExpression", variable: "i" },
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "y", value: two }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "y", value: two },
+            ],
         },
         { kind: "ConstStatement", jsDoc: [], name: "z", value: threes },
     ]);
@@ -399,7 +471,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
         {
             kind: "IfStatement",
             condition: { kind: "BooleanExpression", value: false },
-            thenBranch: [{ kind: "ConstStatement", jsDoc: [], name: "c", value: one }],
+            thenBranch: [
+                { kind: "ConstStatement", jsDoc: [], name: "c", value: one },
+            ],
         },
         {
             kind: "ClassicForLoop",
@@ -410,7 +484,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
                 right: { kind: "NumberExpression", value: 3 },
             },
             increment: { kind: "IncrementExpression", variable: "i" },
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "d", value: two }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "d", value: two },
+            ],
         },
         {
             kind: "FunctionDeclaration",
@@ -418,7 +494,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
             name: "f",
             isAsync: false,
             parameters: ["x"],
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "e", value: one }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "e", value: one },
+            ],
         },
     ];
 
@@ -428,7 +506,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
         {
             kind: "IfStatement",
             condition: { kind: "BooleanExpression", value: false },
-            thenBranch: [{ kind: "ConstStatement", jsDoc: [], name: "c", value: one }],
+            thenBranch: [
+                { kind: "ConstStatement", jsDoc: [], name: "c", value: one },
+            ],
         },
         {
             kind: "ClassicForLoop",
@@ -439,7 +519,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
                 right: { kind: "NumberExpression", value: 3 },
             },
             increment: { kind: "IncrementExpression", variable: "i" },
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "d", value: two }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "d", value: two },
+            ],
         },
         {
             kind: "FunctionDeclaration",
@@ -447,7 +529,9 @@ export function testFilterAstsKeepsAllAstTypesWhenPredicateAlwaysTrue() {
             name: "f",
             isAsync: false,
             parameters: ["x"],
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "e", value: one }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "e", value: one },
+            ],
         },
     ];
 
@@ -519,7 +603,9 @@ export function testFilterReturnWithValue() {
             name: "f",
             isAsync: false,
             parameters: ["x"],
-            body: [{ kind: "ConstStatement", jsDoc: [], name: "e", value: one }],
+            body: [
+                { kind: "ConstStatement", jsDoc: [], name: "e", value: one },
+            ],
         },
     ]);
 
@@ -586,7 +672,12 @@ export function testFilterBareReturn() {
                 isAsync: false,
                 parameters: ["x"],
                 body: [
-                    { kind: "ConstStatement", jsDoc: [], name: "e", value: threes },
+                    {
+                        kind: "ConstStatement",
+                        jsDoc: [],
+                        name: "e",
+                        value: threes,
+                    },
                     {
                         kind: "ReturnStatement",
                         value: { kind: "NumberExpression", value: 0 },
@@ -607,7 +698,12 @@ export function testFilterBareReturn() {
                 isAsync: false,
                 parameters: ["x"],
                 body: [
-                    { kind: "ConstStatement", jsDoc: [], name: "e", value: threes },
+                    {
+                        kind: "ConstStatement",
+                        jsDoc: [],
+                        name: "e",
+                        value: threes,
+                    },
                     {
                         kind: "ReturnStatement",
                         value: { kind: "NumberExpression", value: 0 },

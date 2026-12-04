@@ -524,6 +524,7 @@ function inspectNodeMembers(
                 inspectNodes(node.body, bindings, functions, activeNodes),
             );
         case "ClassDeclaration":
+        case "ClassExpression":
             return combinePurity(
                 inspectOptionalNode(
                     node.superClass,

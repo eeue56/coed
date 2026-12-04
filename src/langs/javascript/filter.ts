@@ -9,6 +9,8 @@ import {
     isDeclaration,
     isExpression,
     type Ast,
+    type ClassDeclaration,
+    type ClassExpression,
     type ClassicForLoop,
     type ClassicForLoopInit,
     type Expression,
@@ -17,6 +19,29 @@ import {
     type LetListStatement,
     type Program,
 } from "./types.ts";
+
+function filterClass(
+    node: ClassDeclaration | ClassExpression,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const superClass = node.superClass
+        ? filterExpression(node.superClass, filterRules)
+        : { value: [], errors: [] };
+    const body = filterAsts(node.body, filterRules);
+    const errors = [...superClass.errors, ...body.errors];
+    if (!body.value.every(isAst)) return { value: [], errors };
+
+    let filteredSuperClass: Expression | null = null;
+    if (node.superClass) {
+        if (!isExpression(superClass.value[0])) return { value: [], errors };
+        filteredSuperClass = superClass.value[0];
+    }
+
+    return {
+        value: [{ ...node, superClass: filteredSuperClass, body: body.value }],
+        errors,
+    };
+}
 
 function filterVariableDeclarationList(
     ast: LetListStatement,
@@ -254,39 +279,7 @@ function filterAst(
             };
         }
         case "ClassDeclaration": {
-            const superClass = ast.superClass
-                ? filterExpression(ast.superClass, filterRules)
-                : { value: [], errors: [] };
-            const body = filterAsts(ast.body, filterRules);
-
-            const errors = [...superClass.errors, ...body.errors];
-
-            if (ast.superClass && superClass.value.length === 0) {
-                return { value: [], errors };
-            }
-
-            if (!body.value.every(isAst)) {
-                return { value: [], errors };
-            }
-
-            let filteredSuperClass: Expression | null = null;
-            if (ast.superClass) {
-                if (!isExpression(superClass.value[0])) {
-                    return { value: [], errors };
-                }
-                filteredSuperClass = superClass.value[0];
-            }
-
-            return {
-                value: [
-                    {
-                        ...ast,
-                        superClass: filteredSuperClass,
-                        body: body.value,
-                    },
-                ],
-                errors,
-            };
+            return filterClass(ast, filterRules);
         }
         case "IfStatement": {
             const condition = filterExpression(ast.condition, filterRules);
@@ -777,6 +770,8 @@ export function filterExpression(
                 errors: body.errors,
             };
         }
+        case "ClassExpression":
+            return filterClass(expression, filterRules);
         case "FunctionExpression":
         case "ObjectMemberExpression": {
             const body = filterAsts(expression.body, filterRules);

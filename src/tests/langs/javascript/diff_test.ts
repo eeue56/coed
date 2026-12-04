@@ -736,8 +736,16 @@ export function testDiffCoversEveryStatementKind() {
         },
         {
             name: "LetListStatement",
-            left: { kind: "LetListStatement", jsDoc: [], names: ["col", "row"] },
-            right: { kind: "LetListStatement", jsDoc: [], names: ["col", "tile"] },
+            left: {
+                kind: "LetListStatement",
+                jsDoc: [],
+                names: ["col", "row"],
+            },
+            right: {
+                kind: "LetListStatement",
+                jsDoc: [],
+                names: ["col", "tile"],
+            },
             path: "0->names->1",
         },
         {

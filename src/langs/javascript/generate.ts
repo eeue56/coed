@@ -10,6 +10,8 @@ import {
 import {
     isExpression,
     type Ast,
+    type ClassDeclaration,
+    type ClassExpression,
     type ClassicForLoop,
     type ClassicForLoopInit,
     type Expression,
@@ -100,12 +102,15 @@ function generateClassBody(statements: Ast[], level: number): string {
         }
 
         const asyncPrefix = statement.isAsync ? "async " : "";
+        const returnType = statement.returnTypeAnnotation
+            ? `: ${renderType(statement.returnTypeAnnotation)}`
+            : "";
         return generateWithJsDoc(
             statement,
             level + 1,
             indent(
                 level + 1,
-                `${asyncPrefix}${statement.name}(${generateParameters(statement)}) ${generateBlock(statement.body, 0)}`,
+                `${asyncPrefix}${statement.name}(${generateParameters(statement)})${returnType} ${generateBlock(statement.body, 0)}`,
             ),
         );
     });
@@ -113,6 +118,22 @@ function generateClassBody(statements: Ast[], level: number): string {
     return `{
 ${methods.join("\n")}
 ${indent(level, "}")}`;
+}
+
+function generateClass(
+    ast: ClassDeclaration | ClassExpression,
+    level: number,
+): string {
+    const typeParameters = ast.typeParameters?.length
+        ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
+        : "";
+    const superClassPart = ast.superClass
+        ? ` extends ${generateExpression(ast.superClass)}${ast.superTypeArguments ? `<${ast.superTypeArguments.map(renderType).join(", ")}>` : ""}`
+        : "";
+    const implementsPart = ast.implementsTypes?.length
+        ? ` implements ${ast.implementsTypes.map(renderType).join(", ")}`
+        : "";
+    return `class${ast.name ? ` ${ast.name}` : ""}${typeParameters}${superClassPart}${implementsPart} ${generateClassBody(ast.body, level)}`;
 }
 
 function generateForLoopInitDeclaration(
@@ -359,6 +380,9 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             }
 
             return `${asyncPrefix}${signature} => ${generateExpression(expression.body, level)}`;
+        }
+        case "ClassExpression": {
+            return `(${generateClass(expression, level)})`;
         }
         case "ThisExpression": {
             return `this`;
@@ -632,19 +656,7 @@ function generateAstContent(ast: Ast, level: number): string {
             );
         }
         case "ClassDeclaration": {
-            const typeParameters = ast.typeParameters?.length
-                ? `<${ast.typeParameters.map(renderTypeParameter).join(", ")}>`
-                : "";
-            const superClassPart = ast.superClass
-                ? ` extends ${generateExpression(ast.superClass)}${ast.superTypeArguments ? `<${ast.superTypeArguments.map(renderType).join(", ")}>` : ""}`
-                : "";
-            const implementsPart = ast.implementsTypes?.length
-                ? ` implements ${ast.implementsTypes.map(renderType).join(", ")}`
-                : "";
-            return indent(
-                level,
-                `class ${ast.name}${typeParameters}${superClassPart}${implementsPart} ${generateClassBody(ast.body, level)}`,
-            );
+            return indent(level, generateClass(ast, level));
         }
         case "InterfaceDeclaration": {
             const typeParameters = ast.typeParameters.length

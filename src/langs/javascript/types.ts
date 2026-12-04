@@ -472,6 +472,7 @@ export type Expression = (
     | AssignmentExpression
     | ArrowFunctionExpression
     | FunctionExpression
+    | ClassExpression
     | ThisExpression
     | SuperExpression
     | AwaitExpression
@@ -609,6 +610,11 @@ export type ClassDeclaration = JsDoc & {
     typeParameters?: GenericType[];
     implementsTypes?: TypeNode[];
     body: Ast[];
+};
+
+export type ClassExpression = Omit<ClassDeclaration, "kind" | "name"> & {
+    kind: "ClassExpression";
+    name: string | null;
 };
 
 export type InterfaceDeclaration = JsDoc & {
@@ -811,6 +817,7 @@ export function isExpression(node: unknown): node is Expression {
         case "AssignmentExpression":
         case "ArrowFunctionExpression":
         case "FunctionExpression":
+        case "ClassExpression":
         case "ThisExpression":
         case "SuperExpression":
         case "AwaitExpression":

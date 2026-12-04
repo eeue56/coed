@@ -72,6 +72,7 @@ const KIND_LABELS: Record<string, string> = {
     LetListStatement: "let",
     FunctionDeclaration: "function",
     ClassDeclaration: "class",
+    ClassExpression: "class",
     ReturnStatement: "return",
     BlockStatement: "block",
     IfStatement: "if",

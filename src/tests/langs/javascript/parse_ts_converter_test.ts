@@ -268,6 +268,94 @@ export function testFunctionExpressionsKeepNamesThisAndRestParameters() {
     );
 }
 
+export function testClassExpressionsPreserveBehaviorAndExpressionContexts() {
+    const anonymous = expectOk(parseExpression("class {}"));
+    assert.strictEqual(anonymous.kind, "ClassExpression");
+    assert.strictEqual(anonymous.name, null);
+    const named = expectOk(parseExpression("class Inner extends Base {}"));
+    assert.strictEqual(named.kind, "ClassExpression");
+    assert.strictEqual(named.name, "Inner");
+    assert.strictEqual(named.superClass?.kind, "NameLookupExpression");
+
+    for (const source of [
+        "const C = class { value() { return 7; } }; new C().value();",
+        "const C = class {}; C.name;",
+        "const C = class Inner { static nameOfClass() { return Inner.name; } }; C.nameOfClass();",
+        "class Base { value() { return 3; } } const C = class extends Base { value() { return super.value() + 2; } }; new C().value();",
+        "class A { value() { return 1; } } class B { value() { return 2; } } const C = class extends (true ? A : B) {}; new C().value();",
+        "(class { static value() { return 9; } }).value();",
+        "new (class { value() { return 4; } })().value();",
+        "(class {});",
+    ]) {
+        const generated = generateProgram(expectOk(parse(source)));
+        const actual: unknown = runInNewContext(generated);
+        const expected: unknown = runInNewContext(source);
+        assert.strictEqual(
+            typeof actual === "function" ? typeof actual : actual,
+            typeof expected === "function" ? typeof expected : expected,
+            source,
+        );
+        expectOk(parse(generated));
+    }
+}
+
+export function testClassExpressionTypesAndFiltering() {
+    const program = expectOk(
+        parse(
+            "const Box = class Box<T> { value!: T; get(value: T): T { return value; } };",
+        ),
+    );
+    const typed = generateTypeScriptProgram(program);
+    assert.match(typed, /class Box<a>/);
+    assert.match(typed, /value!: a/);
+    assert.match(typed, /get\(value: a\): a/);
+    expectOk(parse(typed));
+    const js = generateProgram(program);
+    assert.doesNotMatch(js, /: a|<a>|!:/);
+    expectOk(parse(js));
+
+    const genericBase = expectOk(
+        parse("class Base<T> {} const C = class<T> extends Base<T> {};"),
+    );
+    assert.match(generateTypeScriptProgram(genericBase), /extends Base<a>/);
+    assert.doesNotMatch(generateProgram(genericBase), /<a>/);
+    expectOk(parse(generateTypeScriptProgram(genericBase)));
+
+    const classProgram = expectOk(
+        parse("const C = class extends makeBase() { method() { effect(); } };"),
+    );
+    const unchanged = javascript.filter([], classProgram);
+    assert.deepStrictEqual(unchanged.value, classProgram);
+    assert.deepStrictEqual(unchanged.errors, []);
+    assert.strictEqual(javascript.checkPurity(classProgram), "HasSideEffects");
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) =>
+                    node.kind !== "FunctionCallExpression" ||
+                    node.functionName !== "effect",
+                reason: "No effects",
+            },
+        ],
+        classProgram,
+    );
+    assert.strictEqual(filtered.errors.length, 1);
+    assert.doesNotMatch(generateProgram(filtered.value), /effect/);
+    const noBase = javascript.filter(
+        [
+            {
+                shouldKeep: (node) =>
+                    node.kind !== "FunctionCallExpression" ||
+                    node.functionName !== "makeBase",
+                reason: "No base factory",
+            },
+        ],
+        classProgram,
+    );
+    assert.strictEqual(noBase.errors.length, 1);
+    assert.deepStrictEqual(noBase.value, []);
+}
+
 export function testJavaScriptTupleInferencePreservesOptionalAndRestElements() {
     const [declaration] = expectOk(
         javascript.parseTypeScript(

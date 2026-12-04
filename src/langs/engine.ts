@@ -9,8 +9,7 @@ export type Row<tree> = {
 };
 
 export type OpenMode =
-    | { kind: "in-memory" }
-    | { kind: "on-disk"; path: string };
+    { kind: "in-memory" } | { kind: "on-disk"; path: string };
 export type Status = { kind: "open" } | { kind: "closed" };
 type Connection<tree> =
     | { kind: "sqlite" }

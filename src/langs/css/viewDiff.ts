@@ -409,12 +409,7 @@ function renderCode(
         compactedProperties,
     );
 
-    return renderCodeWithHighlight(
-        code,
-        highlight,
-        codeClass,
-        highlightClass,
-    );
+    return renderCodeWithHighlight(code, highlight, codeClass, highlightClass);
 }
 
 function propertyNameForPath(path: string): string | null {

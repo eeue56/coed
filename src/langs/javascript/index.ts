@@ -2,10 +2,7 @@ import { Storage } from "../engine.ts";
 import type { Language, Result } from "../types.ts";
 import { diff } from "./diff.ts";
 import { filterProgram } from "./filter.ts";
-import {
-    generateProgram,
-    generateTypeScriptProgram,
-} from "./generate.ts";
+import { generateProgram, generateTypeScriptProgram } from "./generate.ts";
 import { parse, parseTypeScript } from "./parser/index.ts";
 import { checkPurity } from "./purity.ts";
 import type { JsNode, Program, Purity } from "./types.ts";

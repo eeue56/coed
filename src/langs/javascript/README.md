@@ -7,6 +7,7 @@ When a JavaScript feature is not supported in the subset, it will either be conv
 Parsing uses the TypeScript compiler frontend, then converts supported syntax into Coed's smaller AST. `javascript.parse(source)` uses TypeScript syntax; `javascript.parseTypeScript(source, fileName)` selects `.ts`, `.tsx`, `.js`, or `.jsx` grammar from the filename. TypeScript inputs retain explicit types but are not semantically type-checked. JavaScript files are analyzed with the TypeScript checker and carry inferred types as structured `TypeNode` values where available. Generic parameters are normalized to lowercase alphabetic names (`a`, `b`, ...), with references renamed consistently. Compiler syntax errors and unsupported Coed constructs include source locations.
 
 Function expressions use `FunctionExpression` nodes rather than arrow nodes, preserving their names, dynamic `this`, and `arguments`. Function-like nodes retain rest parameters via `restParameterIndex`. Optional accesses and calls retain `optional` flags; method calls use `optionalCall` for the call itself.
+Class expressions use `ClassExpression` nodes, retaining optional names, heritage, and members in the same way as class declarations.
 
 `javascript.generate(program)` emits JavaScript, removing type annotations and type-only declarations. `javascript.generateTypeScript(program)` emits TypeScript, preserving explicit annotations and using inferred JavaScript types where available.
 
@@ -75,6 +76,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `fn(a, b)`
     - `obj.method(a)`
     - Regular and async function expressions, including named functions and IIFEs; regular functions retain dynamic `this` and their own `arguments`
+- Class expressions, including anonymous and named classes and classes with `extends`
 - Arithmetic binary operators:
     - `+`, `-`, `*`, `/`
     - Standard precedence (`*`/`/` before `+`/`-`)

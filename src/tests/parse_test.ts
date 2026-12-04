@@ -39,10 +39,17 @@ import { parse } from "../langs/html/parse.ts";
 import type { Result } from "../langs/types.ts";
 
 export function testParseMultipleInlineStyles() {
-    const result = parse('<div style="color: red; background: url(data:image/png;base64,AAAA)"></div>');
+    const result = parse(
+        '<div style="color: red; background: url(data:image/png;base64,AAAA)"></div>',
+    );
     if (result.kind === "Err") throw new Error(result.error);
     const rendered = flatRender(result.value);
-    assert.ok(rendered.includes('style="color:red;background:url(data:image/png;base64,AAAA);"'), rendered);
+    assert.ok(
+        rendered.includes(
+            'style="color:red;background:url(data:image/png;base64,AAAA);"',
+        ),
+        rendered,
+    );
 }
 
 export function testParseText() {

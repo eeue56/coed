@@ -469,12 +469,7 @@ function renderCode(
         compactedAttributes,
     );
 
-    return renderCodeWithHighlight(
-        code,
-        highlight,
-        codeClass,
-        highlightClass,
-    );
+    return renderCodeWithHighlight(code, highlight, codeClass, highlightClass);
 }
 
 function attributeNameForPath(path: string): string | null {

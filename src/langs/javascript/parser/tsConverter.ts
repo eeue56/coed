@@ -7,6 +7,7 @@ import type {
     BitwiseOperator,
     ChainableExpression,
     ClassDeclaration,
+    ClassExpression,
     ClassicForLoop,
     ClassicForLoopInit,
     ConstStatement,
@@ -849,7 +850,12 @@ function convertDoWhile(node: ts.DoStatement, ctx: Ctx): Ast {
     };
 }
 
-function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
+function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration;
+function convertClass(node: ts.ClassExpression, ctx: Ctx): ClassExpression;
+function convertClass(
+    node: ts.ClassDeclaration | ts.ClassExpression,
+    ctx: Ctx,
+): ClassDeclaration | ClassExpression {
     const genericContext = genericParameterContextFromSyntax(
         node.typeParameters,
     );
@@ -859,10 +865,24 @@ function convertClass(node: ts.ClassDeclaration, ctx: Ctx): ClassDeclaration {
     const superExpr = heritage?.types[0]?.expression;
 
     return {
-        kind: "ClassDeclaration",
+        ...(ts.isClassExpression(node)
+            ? {
+                  kind: "ClassExpression" as const,
+                  name: node.name?.text ?? null,
+              }
+            : {
+                  kind: "ClassDeclaration" as const,
+                  name: node.name?.text ?? "default",
+              }),
         jsDoc: [],
-        name: node.name?.text ?? "default",
-        superClass: superExpr ? convertExpression(superExpr, ctx) : null,
+        superClass: superExpr
+            ? ts.isParenthesizedExpression(superExpr)
+                ? {
+                      kind: "ParenthesizedExpression",
+                      value: convertExpression(superExpr.expression, ctx),
+                  }
+                : convertExpression(superExpr, ctx)
+            : null,
         ...(heritage?.types[0]?.typeArguments
             ? {
                   superTypeArguments: heritage.types[0].typeArguments.map(
@@ -1898,6 +1918,9 @@ function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
 }
 
 function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
+    if (ts.isClassExpression(node)) {
+        return convertClass(node, ctx);
+    }
     if (ts.isParenthesizedExpression(node)) {
         const value = convertExpression(node.expression, ctx);
         let inner = node.expression;
