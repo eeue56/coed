@@ -62,6 +62,18 @@ export function testNullishAssignmentPurity(): void {
     );
 }
 
+export function testBitwiseOrAssignmentPurity(): void {
+    assertPurity(
+        "function update(input) { input.value |= 1; }",
+        "ModifiesInputs",
+    );
+    assertPurity("function update() { let value = 0; value |= 1; }", "Pure");
+    assertPurity(
+        "function update(input) { input.value |= fetch(); }",
+        "HasSideEffects",
+    );
+}
+
 export function testArrayMutationModifiesInputs(): void {
     assert.strictEqual(
         javascript.checkPurity(

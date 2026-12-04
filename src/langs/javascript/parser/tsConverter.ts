@@ -1634,7 +1634,7 @@ const BINARY_OPERATOR_MAP: Partial<Record<ts.SyntaxKind, Expression["kind"]>> =
         [ts.SyntaxKind.GreaterThanEqualsToken]: "MoreThanOrEqualExpression",
     };
 
-function preserveNullishAssignmentValueParentheses(
+function preserveAssignmentValueParentheses(
     source: ts.Expression,
     value: Expression,
 ): Expression {
@@ -1657,9 +1657,12 @@ function convertAssignmentExpression(
 
     return {
         kind: "AssignmentExpression",
-        operator: "??=",
+        operator:
+            node.operatorToken.kind === ts.SyntaxKind.BarEqualsToken
+                ? "|="
+                : "??=",
         target,
-        value: preserveNullishAssignmentValueParentheses(node.right, value),
+        value: preserveAssignmentValueParentheses(node.right, value),
     };
 }
 
@@ -1668,7 +1671,8 @@ function convertBinary(node: ts.BinaryExpression, ctx: Ctx): Expression {
 
     if (
         operator === ts.SyntaxKind.EqualsToken ||
-        operator === ts.SyntaxKind.QuestionQuestionEqualsToken
+        operator === ts.SyntaxKind.QuestionQuestionEqualsToken ||
+        operator === ts.SyntaxKind.BarEqualsToken
     ) {
         return convertAssignmentExpression(node, ctx);
     }

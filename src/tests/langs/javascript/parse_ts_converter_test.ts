@@ -1052,6 +1052,73 @@ export function testNullishAssignmentGeneratesTypeScript() {
     assert.match(generateTypeScriptProgram(typed), /value \?\?= "default"/);
 }
 
+export function testBitwiseOrAssignmentRoundTrip() {
+    assert.deepStrictEqual(expectOk(parseExpression("value |= flags")), {
+        kind: "AssignmentExpression",
+        operator: "|=",
+        target: { kind: "NameLookupExpression", name: "value" },
+        value: { kind: "NameLookupExpression", name: "flags" },
+    });
+
+    for (const source of [
+        "value |= flags",
+        "object.value |= flags",
+        "object[key()] |= flags()",
+        "value |= other |= flags",
+        "value |= (first(), flags())",
+        "(value |= flags) + 1",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression])
+            .trim()
+            .replace(/;$/, "");
+        assert.strictEqual(generated, source);
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+    }
+
+    const typed = expectOk(
+        javascript.parseTypeScript(
+            "let value: number = 1; value |= 2;",
+            "example.ts",
+        ),
+    );
+    assert.match(generateTypeScriptProgram(typed), /value \|= 2/);
+}
+
+export function testBitwiseOrAssignmentEvaluatesTargetOnce() {
+    const generated = generateProgram([
+        expectOk(
+            parseExpression("getObject()[getKey()] |= (first(), flags())"),
+        ),
+    ]);
+    const calls: string[] = [];
+    const object = { value: 4 };
+    const result: unknown = runInNewContext(generated, {
+        getObject: () => {
+            calls.push("object");
+            return object;
+        },
+        getKey: () => {
+            calls.push("key");
+            return "value";
+        },
+        first: () => {
+            calls.push("first");
+            return 0;
+        },
+        flags: () => {
+            calls.push("flags");
+            return 3;
+        },
+    });
+    assert.strictEqual(result, 7);
+    assert.strictEqual(object.value, 7);
+    assert.deepStrictEqual(calls, ["object", "key", "first", "flags"]);
+}
+
 export function testTsParseIncrementAndDecrementExpressions() {
     assert.deepStrictEqual(expectOk(parseExpression("count++")), {
         kind: "IncrementExpression",
