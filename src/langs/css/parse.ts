@@ -114,9 +114,10 @@ export function parseSelector(str: string): Selector {
 
                 const closingParenthesis = findPseudoFunctionEnd(str, i);
                 if (closingParenthesis !== -1) {
-                    const first = selectorStateChange(buffer, state) ?? {
-                        kind: "All",
-                    };
+                    const first = selectorStateChange(buffer, state) ??
+                        (str[i - 1] === ")"
+                            ? gatheredSelectors.pop()
+                            : undefined) ?? { kind: "All" };
                     gatheredSelectors.push({
                         kind: "Psuedo",
                         psuedo: str.slice(i + 1, closingParenthesis + 1),
@@ -128,7 +129,11 @@ export function parseSelector(str: string): Selector {
                     break;
                 }
 
-                const first = selectorStateChange(buffer, state);
+                const first =
+                    selectorStateChange(buffer, state) ??
+                    (str[i - 1] === ")"
+                        ? combineSelectors(gatheredSelectors, null)
+                        : null);
                 if (!first) {
                     console.error("Error parsing: '", str, "'");
                     return { kind: "All" };
