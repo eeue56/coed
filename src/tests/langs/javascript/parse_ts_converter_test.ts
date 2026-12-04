@@ -1155,6 +1155,42 @@ export function testBitwiseXorAssignmentRoundTrip() {
     assert.match(generateTypeScriptProgram(typed), /value \^= 2/);
 }
 
+export function testBitwiseAndAssignmentRoundTrip() {
+    assert.deepStrictEqual(expectOk(parseExpression("value &= flags")), {
+        kind: "AssignmentExpression",
+        operator: "&=",
+        target: { kind: "NameLookupExpression", name: "value" },
+        value: { kind: "NameLookupExpression", name: "flags" },
+    });
+
+    for (const source of [
+        "value &= flags",
+        "object.value &= flags",
+        "object[key()] &= flags()",
+        "value &= other &= flags",
+        "value &= (first(), flags())",
+        "(value &= flags) + 1",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression])
+            .trim()
+            .replace(/;$/, "");
+        assert.strictEqual(generated, source);
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+    }
+
+    const typed = expectOk(
+        javascript.parseTypeScript(
+            "let value: number = 7; value &= 3;",
+            "example.ts",
+        ),
+    );
+    assert.match(generateTypeScriptProgram(typed), /value &= 3/);
+}
+
 export function testBitwiseXorAssignmentEvaluatesTargetOnce() {
     const generated = generateProgram([
         expectOk(

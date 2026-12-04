@@ -1841,6 +1841,7 @@ const ASSIGNMENT_OPERATOR_MAP: Partial<
     Record<ts.SyntaxKind, NonNullable<AssignmentExpression["operator"]>>
 > = {
     [ts.SyntaxKind.QuestionQuestionEqualsToken]: "??=",
+    [ts.SyntaxKind.AmpersandEqualsToken]: "&=",
     [ts.SyntaxKind.BarEqualsToken]: "|=",
     [ts.SyntaxKind.CaretEqualsToken]: "^=",
 };
