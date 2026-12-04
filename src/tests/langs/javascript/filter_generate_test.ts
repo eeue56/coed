@@ -133,6 +133,7 @@ function sanitizeAst(ast: Ast, filterRule: FilterRule<JsNode>): JsNode | null {
                 body: sanitizeProgram(ast.body, filterRule),
             };
         }
+        case "BlockStatement":
         case "FunctionDeclaration": {
             return {
                 ...ast,

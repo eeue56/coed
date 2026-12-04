@@ -26,6 +26,7 @@ Some accepted input is normalized into canonical subset nodes:
 
 ### Supported statements
 
+- Standalone blocks (`{ ... }`), preserving their lexical scope
 - Variable declarations:
     - `let name = expression;`
     - `const name = expression;`

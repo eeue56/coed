@@ -530,6 +530,11 @@ export type ConstStatement = JsDoc & {
     typeAnnotation?: TypeNode;
 };
 
+export type BlockStatement = {
+    kind: "BlockStatement";
+    body: Ast[];
+};
+
 export type IfStatement = {
     kind: "IfStatement";
     condition: Expression;
@@ -740,6 +745,7 @@ export type NodeTypeInfo = {
 export type Ast = (
     | LetStatement
     | LetListStatement
+    | BlockStatement
     | IfStatement
     | ForLoop
     | DoWhileLoop
@@ -852,6 +858,7 @@ export function isAst(node: unknown): node is Ast {
         case "LetStatement":
         case "LetListStatement":
         case "ConstStatement":
+        case "BlockStatement":
         case "IfStatement":
         case "ClassicForLoop":
         case "ForInOfLoop":

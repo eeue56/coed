@@ -426,6 +426,8 @@ function inspectNodeMembers(
         case "LetStatement":
         case "ConstStatement":
             return inspectNode(node.value, bindings, functions, activeNodes);
+        case "BlockStatement":
+            return inspectNodes(node.body, bindings, functions, activeNodes);
         case "IfStatement": {
             let purity = combinePurity(
                 inspectNode(node.condition, bindings, functions, activeNodes),

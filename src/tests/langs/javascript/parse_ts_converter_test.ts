@@ -26,6 +26,56 @@ function expectErr<T>(result: Result<T>): string {
     return result.error;
 }
 
+export function testStandaloneBlocksPreserveScopeAndControlFlow() {
+    const source = `
+        let value = 1;
+        let total = 0;
+        {
+            let value = 10;
+            { let value = 100; total += value; }
+            {}
+            for (let i = 0; i < 3; i++) {
+                { if (i === 0) continue; if (i === 2) break; total += value; }
+            }
+        }
+        total + value;
+    `;
+    const program = expectOk(parse(source));
+    assert.strictEqual(program[2].kind, "BlockStatement");
+    const generated = generateProgram(program);
+    assert.strictEqual(runInNewContext(generated), runInNewContext(source));
+    assert.strictEqual(runInNewContext(generated), 111);
+    expectOk(parse(generated));
+
+    const typed = expectOk(parse("{ const value: number = 1; { value; } }"));
+    const generatedTypeScript = generateTypeScriptProgram(typed);
+    assert.match(generatedTypeScript, /const value: number = 1/);
+    expectOk(parse(generatedTypeScript));
+    assert.doesNotMatch(generateProgram(typed), /: number/);
+}
+
+export function testStandaloneBlocksAreFilteredAndInspectedRecursively() {
+    const program = expectOk(parse("{ { effect(); } }"));
+    assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+    const unchanged = javascript.filter([], program);
+    assert.deepStrictEqual(unchanged.value, program);
+    assert.deepStrictEqual(unchanged.errors, []);
+
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) => node.kind !== "FunctionCallExpression",
+                reason: "No calls",
+            },
+        ],
+        program,
+    );
+    assert.strictEqual(filtered.errors.length, 1);
+    assert.strictEqual(filtered.errors[0].message, "No calls");
+    assert.doesNotMatch(generateProgram(filtered.value), /effect/);
+    assert.match(generateProgram(filtered.value), /\{/);
+}
+
 export async function testNetworkInterceptorPreservesFetchAndXhrBehavior() {
     const source = `
 // content.js v7 — document_start network interceptor

@@ -520,6 +520,9 @@ function generateAstContent(ast: Ast, level: number): string {
         case "LetListStatement": {
             return indent(level, `let ${ast.names.join(", ")};`);
         }
+        case "BlockStatement": {
+            return indent(level, generateBlock(ast.body, 0));
+        }
         case "IfStatement": {
             if (
                 !ast.elseBranch &&

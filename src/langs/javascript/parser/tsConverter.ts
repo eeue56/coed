@@ -1237,6 +1237,12 @@ function convertSwitch(node: ts.SwitchStatement, ctx: Ctx): Ast[] {
 }
 
 function convertStatement(node: ts.Statement, ctx: Ctx): Ast | Ast[] | null {
+    if (ts.isBlock(node)) {
+        return {
+            kind: "BlockStatement",
+            body: convertStatements(node.statements, ctx),
+        };
+    }
     if (
         ts.isVariableStatement(node) &&
         node.declarationList.declarations.length === 1 &&

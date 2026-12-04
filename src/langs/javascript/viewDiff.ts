@@ -73,6 +73,7 @@ const KIND_LABELS: Record<string, string> = {
     FunctionDeclaration: "function",
     ClassDeclaration: "class",
     ReturnStatement: "return",
+    BlockStatement: "block",
     IfStatement: "if",
     ClassicForLoop: "for",
     ForInOfLoop: "for",

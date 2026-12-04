@@ -212,6 +212,7 @@ function filterAst(
                 errors,
             };
         }
+        case "BlockStatement":
         case "FunctionDeclaration": {
             const body = filterAsts(ast.body, filterRules);
 
