@@ -16,6 +16,7 @@ import type {
     DecoratedDeclaration,
     EnumDeclaration,
     Expression,
+    ExportDeclarationStatement,
     ForArrayPatternElement,
     ForDestructuringBinding,
     ForDestructuringElement,
@@ -264,12 +265,38 @@ function nextTempName(prefix: string, ctx: Ctx): string {
     return name;
 }
 
+function createVariableBindingDeclaration(
+    name: string,
+    value: Expression,
+    declarationKind: "let" | "const",
+): ConstStatement | LetStatement {
+    if (declarationKind === "const") {
+        return { kind: "ConstStatement", jsDoc: [], name, value };
+    }
+
+    return { kind: "LetStatement", jsDoc: [], name, value };
+}
+
+function appendVariableDeclaration(
+    declarations: Ast[],
+    declaration: Ast,
+    shouldExport: boolean,
+): void {
+    if (!shouldExport) {
+        declarations.push(declaration);
+        return;
+    }
+
+    declarations.push(createExportDeclaration(declaration));
+}
+
 // Desugars `[a, b]`/`{ a, b }` patterns into one declaration per bound name.
 function bindingPatternStatements(
     pattern: ts.ArrayBindingPattern | ts.ObjectBindingPattern,
     source: ChainableExpression,
     declarationKind: "let" | "const",
     ctx: Ctx,
+    shouldExport: boolean,
 ): Ast[] {
     const out: Ast[] = [];
     const elements: readonly ts.ArrayBindingElement[] = pattern.elements;
@@ -315,42 +342,56 @@ function bindingPatternStatements(
             };
         }
 
-        if (ts.isIdentifier(element.name)) {
-            out.push({
-                kind:
-                    declarationKind === "const"
-                        ? "ConstStatement"
-                        : "LetStatement",
-                jsDoc: [],
-                name: element.name.text,
-                value,
-            });
-        } else {
-            // Nested patterns need a chainable source, so bind defaults to a temp first.
-            let nestedSource: ChainableExpression;
-            if (element.initializer) {
-                const temp = nextTempName("__destructure", ctx);
-                out.push({
-                    kind: "ConstStatement",
-                    jsDoc: [],
-                    name: temp,
+        const nestedPattern = element.name;
+        if (ts.isIdentifier(nestedPattern)) {
+            appendVariableDeclaration(
+                out,
+                createVariableBindingDeclaration(
+                    nestedPattern.text,
                     value,
-                });
-                nestedSource = { kind: "NameLookupExpression", name: temp };
-            } else {
-                nestedSource = asChainable(value);
-            }
-            out.push(
-                ...bindingPatternStatements(
-                    element.name,
-                    nestedSource,
                     declarationKind,
-                    ctx,
                 ),
+                shouldExport,
             );
+            return;
         }
+
+        const nestedSource = createNestedDestructuringSource(
+            value,
+            element.initializer !== undefined,
+            out,
+            ctx,
+        );
+        out.push(
+            ...bindingPatternStatements(
+                nestedPattern,
+                nestedSource,
+                declarationKind,
+                ctx,
+                shouldExport,
+            ),
+        );
     });
     return out;
+}
+
+function createNestedDestructuringSource(
+    value: Expression,
+    hasDefaultInitializer: boolean,
+    declarations: Ast[],
+    ctx: Ctx,
+): ChainableExpression {
+    if (!hasDefaultInitializer) return asChainable(value);
+
+    // The defaulted value must be available as a chainable source for nesting.
+    const temp = nextTempName("__destructure", ctx);
+    declarations.push({
+        kind: "ConstStatement",
+        jsDoc: [],
+        name: temp,
+        value,
+    });
+    return { kind: "NameLookupExpression", name: temp };
 }
 
 function convertParameters(
@@ -401,6 +442,7 @@ function convertParameters(
                 patternSource,
                 "const",
                 ctx,
+                false,
             ),
         );
         return name;
@@ -409,21 +451,18 @@ function convertParameters(
 }
 
 function convertDestructuringDeclaration(
-    node: ts.VariableStatement,
+    declaration: ts.VariableDeclaration,
+    declarationKind: "let" | "const",
     ctx: Ctx,
+    shouldExport: boolean,
 ): Ast[] {
-    const declaration = node.declarationList.declarations[0];
-    if (
-        node.declarationList.declarations.length !== 1 ||
-        !declaration.initializer ||
-        ts.isIdentifier(declaration.name)
-    ) {
-        fail("Only a single destructuring declarator is supported.");
+    if (!declaration.initializer) {
+        fail("Expected an initializer for this declaration.");
     }
-    const kind =
-        (node.declarationList.flags & ts.NodeFlags.Const) !== 0
-            ? "const"
-            : "let";
+    const pattern = declaration.name;
+    if (ts.isIdentifier(pattern)) {
+        fail("Expected a destructuring binding.");
+    }
     const temp = nextTempName("__destructure", ctx);
     return [
         {
@@ -433,12 +472,104 @@ function convertDestructuringDeclaration(
             value: convertExpression(declaration.initializer, ctx),
         },
         ...bindingPatternStatements(
-            declaration.name,
+            pattern,
             { kind: "NameLookupExpression", name: temp },
-            kind,
+            declarationKind,
             ctx,
+            shouldExport,
         ),
     ];
+}
+
+function convertUninitializedVariableDeclaration(
+    name: string,
+    declaration: ts.VariableDeclaration,
+    declarationList: ts.VariableDeclarationList,
+    ctx: Ctx,
+): LetListStatement {
+    const result: LetListStatement = {
+        kind: "LetListStatement",
+        jsDoc: [],
+        names: [name],
+    };
+    if ((declarationList.flags & ts.NodeFlags.BlockScoped) === 0) {
+        result.declarationKind = "var";
+    }
+
+    const annotation = sourceType(declaration.type);
+    if (annotation) result.typeAnnotations = [annotation];
+
+    return withNodeTypeInfo(result, declaration, ctx);
+}
+
+function convertVariableDeclarationInDestructuringList(
+    declaration: ts.VariableDeclaration,
+    declarationList: ts.VariableDeclarationList,
+    declarationKind: "let" | "const",
+    ctx: Ctx,
+    shouldExport: boolean,
+): Ast[] {
+    if (!ts.isIdentifier(declaration.name)) {
+        return convertDestructuringDeclaration(
+            declaration,
+            declarationKind,
+            ctx,
+            shouldExport,
+        );
+    }
+
+    let converted: Ast;
+    if (declaration.initializer) {
+        converted = convertInitializedVariableDeclaration(
+            declaration,
+            declarationKind === "const",
+            ctx,
+        );
+    } else {
+        converted = convertUninitializedVariableDeclaration(
+            declaration.name.text,
+            declaration,
+            declarationList,
+            ctx,
+        );
+    }
+
+    const result: Ast[] = [];
+    appendVariableDeclaration(result, converted, shouldExport);
+    return result;
+}
+
+function convertDestructuringVariableStatement(
+    node: ts.VariableStatement,
+    ctx: Ctx,
+    shouldExport: boolean,
+): Ast[] {
+    const list = node.declarationList;
+    let declarationKind: "let" | "const" = "let";
+    if ((list.flags & ts.NodeFlags.Const) !== 0) {
+        declarationKind = "const";
+    }
+
+    const declarations: Ast[] = [];
+    for (const declaration of list.declarations) {
+        declarations.push(
+            ...convertVariableDeclarationInDestructuringList(
+                declaration,
+                list,
+                declarationKind,
+                ctx,
+                shouldExport,
+            ),
+        );
+    }
+
+    return declarations;
+}
+
+function hasDestructuringBinding(node: ts.VariableStatement): boolean {
+    return node.declarationList.declarations.some(
+        (declaration) => !ts.isIdentifier(declaration.name),
+    );
 }
 
 function convertFunctionBody(
@@ -1267,22 +1398,25 @@ function exportSpecifierName(element: ts.ExportSpecifier): string {
         : element.name.text;
 }
 
+function createExportDeclaration(declaration: Ast): ExportDeclarationStatement {
+    if (
+        declaration.kind !== "LetStatement" &&
+        declaration.kind !== "LetListStatement" &&
+        declaration.kind !== "ConstStatement" &&
+        declaration.kind !== "FunctionDeclaration"
+    ) {
+        fail("Unsupported export declaration.");
+    }
+    return {
+        kind: "ExportDeclarationStatement",
+        jsDoc: [],
+        declaration,
+    };
+}
+
 function convertExportDeclarationStatement(node: ts.Statement, ctx: Ctx): Ast {
     if (ts.isVariableStatement(node)) {
-        const decl = convertVariableStatement(node, ctx);
-        if (
-            decl.kind !== "LetStatement" &&
-            decl.kind !== "LetListStatement" &&
-            decl.kind !== "ConstStatement" &&
-            decl.kind !== "FunctionDeclaration"
-        ) {
-            fail("Unsupported export declaration.");
-        }
-        return {
-            kind: "ExportDeclarationStatement",
-            jsDoc: [],
-            declaration: decl,
-        };
+        return createExportDeclaration(convertVariableStatement(node, ctx));
     }
 
     if (ts.isFunctionDeclaration(node)) {
@@ -1490,12 +1624,8 @@ function convertStatement(node: ts.Statement, ctx: Ctx): Ast | Ast[] | null {
             body: convertStatements(node.statements, ctx),
         };
     }
-    if (
-        ts.isVariableStatement(node) &&
-        node.declarationList.declarations.length === 1 &&
-        !ts.isIdentifier(node.declarationList.declarations[0].name)
-    ) {
-        return convertDestructuringDeclaration(node, ctx);
+    if (ts.isVariableStatement(node) && hasDestructuringBinding(node)) {
+        return convertDestructuringVariableStatement(node, ctx, false);
     }
     if (ts.isVariableStatement(node))
         return convertVariableStatement(node, ctx);
@@ -1618,6 +1748,28 @@ function hasExportModifier(node: ts.Node): boolean {
     );
 }
 
+function convertExportedDestructuringVariableStatement(
+    statement: ts.VariableStatement,
+    ctx: Ctx,
+): Ast[] {
+    const converted = convertDestructuringVariableStatement(
+        statement,
+        ctx,
+        true,
+    );
+    const [firstDeclaration, ...remainingDeclarations] = converted;
+    if (!firstDeclaration) return [];
+
+    return [
+        withNodeTypeInfo(
+            withJsDoc(firstDeclaration, statement, ctx),
+            statement,
+            ctx,
+        ),
+        ...remainingDeclarations,
+    ];
+}
+
 function convertStatements(
     statements: readonly ts.Statement[],
     ctx: Ctx,
@@ -1630,6 +1782,19 @@ function convertStatements(
                 !ts.isExportDeclaration(statement) &&
                 !ts.isExportAssignment(statement)
             ) {
+                if (
+                    ts.isVariableStatement(statement) &&
+                    hasDestructuringBinding(statement)
+                ) {
+                    out.push(
+                        ...convertExportedDestructuringVariableStatement(
+                            statement,
+                            ctx,
+                        ),
+                    );
+                    continue;
+                }
+
                 const exported = convertExportDeclarationStatement(
                     statement,
                     ctx,

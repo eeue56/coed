@@ -849,6 +849,26 @@ export function testTsParseDestructuringDefaultsRestAndForOf() {
     expectOk(parse("const o = { [k]: 1 };"));
 }
 
+export function testDestructuringVariableDeclarationsCanBeCombinedAndExported() {
+    const source =
+        "const head = 0, { value: nested = 3 } = { value: undefined }, [last] = [4], tail = 5; [head, nested, last, tail];";
+    const generated = generateProgram(expectOk(parse(source)));
+    assert.deepStrictEqual(
+        JSON.stringify(runInNewContext(generated)),
+        JSON.stringify(runInNewContext(source)),
+    );
+    expectOk(parse(generated));
+
+    const exported = generateProgram(
+        expectOk(parse("export const plain = 1, { value } = source;")),
+    );
+    assert.match(exported, /export const plain = 1;/);
+    assert.match(exported, /export const value = __destructure_\d+\.value;/);
+    assert.match(exported, /const __destructure_\d+ = source;/);
+    assert.doesNotMatch(exported, /export const __destructure_/);
+    expectOk(parse(exported));
+}
+
 export function testTsParseLooseEqualityTypeofAndObjectMembers() {
     assert.strictEqual(
         expectOk(parseExpression("a == b")).kind,

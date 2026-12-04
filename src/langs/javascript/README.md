@@ -31,6 +31,7 @@ Some accepted input is normalized into canonical subset nodes:
 - Variable declarations:
     - `let name = expression;`
     - `const name = expression;`
+    - Array and object destructuring declarations, including mixed declaration lists (`const [first, ...rest] = values;`)
 - Conditional statements:
     - `if (condition) { ... }`
     - `if (...) { ... } else { ... }`
