@@ -361,7 +361,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             return `...${generateExpression(expression.value, level)}`;
         }
         case "AssignmentExpression": {
-            return `${generateExpression(expression.target, level)} = ${generateExpression(expression.value, level)}`;
+            return `${generateExpression(expression.target, level)} ${expression.operator ?? "="} ${generateExpression(expression.value, level)}`;
         }
         case "FunctionExpression":
         case "ArrowFunctionExpression": {

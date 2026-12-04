@@ -962,6 +962,96 @@ export function testTsParseFunctionAndMemberExpressions() {
     );
 }
 
+export function testNullishAssignmentRoundTrip() {
+    assert.deepStrictEqual(expectOk(parseExpression("value ??= fallback")), {
+        kind: "AssignmentExpression",
+        operator: "??=",
+        target: { kind: "NameLookupExpression", name: "value" },
+        value: { kind: "NameLookupExpression", name: "fallback" },
+    });
+
+    for (const source of [
+        "value ??= fallback",
+        "object.value ??= fallback",
+        "object[key()] ??= fallback()",
+        "value ??= other ??= fallback",
+        "value ??= (first(), fallback())",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression])
+            .trim()
+            .replace(/;$/, "");
+        assert.strictEqual(generated, source);
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+    }
+}
+
+export function testNullishAssignmentShortCircuitsAndEvaluatesTargetOnce() {
+    const expression = expectOk(
+        parseExpression("getObject()[getKey()] ??= fallback()"),
+    );
+    const generated = generateProgram([expression]);
+    for (const initial of [undefined, null, 0, false, ""]) {
+        let objectCalls = 0;
+        let keyCalls = 0;
+        let fallbackCalls = 0;
+        const object: { value: unknown } = { value: initial };
+
+        function getObject() {
+            objectCalls++;
+            return object;
+        }
+
+        function getKey() {
+            keyCalls++;
+            return "value";
+        }
+
+        function fallback() {
+            fallbackCalls++;
+            return "replacement";
+        }
+
+        const result: unknown = runInNewContext(generated, {
+            getObject,
+            getKey,
+            fallback,
+        });
+        const expected = initial ?? "replacement";
+        assert.strictEqual(result, expected);
+        assert.strictEqual(object.value, expected);
+        assert.strictEqual(objectCalls, 1);
+        assert.strictEqual(keyCalls, 1);
+        assert.strictEqual(fallbackCalls, initial == null ? 1 : 0);
+    }
+}
+
+export function testNullishAssignmentPreservesParenthesizedCommaValue() {
+    const commaAssignment = generateProgram([
+        expectOk(parseExpression("value ??= (first(), fallback())")),
+    ]);
+    const context = {
+        value: null as number | null,
+        first: () => 1,
+        fallback: () => 2,
+    };
+    assert.strictEqual(runInNewContext(commaAssignment, context), 2);
+    assert.strictEqual(context.value, 2);
+}
+
+export function testNullishAssignmentGeneratesTypeScript() {
+    const typed = expectOk(
+        javascript.parseTypeScript(
+            "let value: string | undefined; value ??= 'default';",
+            "example.ts",
+        ),
+    );
+    assert.match(generateTypeScriptProgram(typed), /value \?\?= "default"/);
+}
+
 export function testTsParseIncrementAndDecrementExpressions() {
     assert.deepStrictEqual(expectOk(parseExpression("count++")), {
         kind: "IncrementExpression",

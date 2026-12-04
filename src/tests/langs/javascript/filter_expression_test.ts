@@ -122,6 +122,16 @@ function filterExpression(
     return isExpression(first) ? first : null;
 }
 
+export function testFilterNullishAssignment() {
+    const expression = parseFromCode("document.cookie ??= 2");
+    assert.deepStrictEqual(filterExpression(expression, [keep]), expression);
+    assert.strictEqual(
+        filterExpression(expression, [removeSensitiveStorageApis]),
+        null,
+    );
+    assert.strictEqual(filterExpression(expression, [isNotTwoNumber]), null);
+}
+
 export function testFilterExpressionReturnsNullWhenRootFailsPredicate() {
     const expression: Expression = { kind: "StringExpression", value: "x" };
 

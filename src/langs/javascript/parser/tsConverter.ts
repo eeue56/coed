@@ -2,6 +2,8 @@ import ts from "typescript";
 import type { Result } from "../../types.ts";
 import type {
     ArrayAccessExpression,
+    AssignmentExpression,
+    AssignmentTarget,
     Ast,
     BitwiseExpression,
     BitwiseOperator,
@@ -1529,7 +1531,7 @@ function convertStatements(
     return out;
 }
 
-function assignmentTarget(expr: Expression): Expression {
+function assignmentTarget(expr: Expression): AssignmentTarget {
     if (
         expr.kind === "NameLookupExpression" ||
         expr.kind === "ObjectPropertyExpression" ||
@@ -1632,21 +1634,43 @@ const BINARY_OPERATOR_MAP: Partial<Record<ts.SyntaxKind, Expression["kind"]>> =
         [ts.SyntaxKind.GreaterThanEqualsToken]: "MoreThanOrEqualExpression",
     };
 
+function preserveNullishAssignmentValueParentheses(
+    source: ts.Expression,
+    value: Expression,
+): Expression {
+    if (!ts.isParenthesizedExpression(source)) return value;
+    if (value.kind !== "CommaExpression") return value;
+
+    return { kind: "ParenthesizedExpression", value };
+}
+
+function convertAssignmentExpression(
+    node: ts.BinaryExpression,
+    ctx: Ctx,
+): AssignmentExpression {
+    const target = assignmentTarget(convertExpression(node.left, ctx));
+    const value = convertExpression(node.right, ctx);
+
+    if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        return { kind: "AssignmentExpression", target, value };
+    }
+
+    return {
+        kind: "AssignmentExpression",
+        operator: "??=",
+        target,
+        value: preserveNullishAssignmentValueParentheses(node.right, value),
+    };
+}
+
 function convertBinary(node: ts.BinaryExpression, ctx: Ctx): Expression {
     const operator = node.operatorToken.kind;
 
-    if (operator === ts.SyntaxKind.EqualsToken) {
-        const target = assignmentTarget(convertExpression(node.left, ctx));
-        return {
-            kind: "AssignmentExpression",
-            target: target as Expression & {
-                kind:
-                    | "NameLookupExpression"
-                    | "ObjectPropertyExpression"
-                    | "ArrayAccessExpression";
-            },
-            value: convertExpression(node.right, ctx),
-        };
+    if (
+        operator === ts.SyntaxKind.EqualsToken ||
+        operator === ts.SyntaxKind.QuestionQuestionEqualsToken
+    ) {
+        return convertAssignmentExpression(node, ctx);
     }
 
     if (
