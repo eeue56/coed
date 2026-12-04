@@ -1,6 +1,8 @@
 export { css } from "./css/index.ts";
 export { html } from "./html/index.ts";
 export { javascript } from "./javascript/index.ts";
+export { parseHtmlDoc } from "./parse.ts";
+export type { HtmlDoc } from "./parse.ts";
 
 export type {
     Diff,

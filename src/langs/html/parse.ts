@@ -38,8 +38,11 @@ export function parseFragment(string: string): HtmlNode<never>[] {
 export function parse(string: string): Result<HtmlNode<never>> {
     const parser = createDOMParser();
 
-    const documentElement = parser.parseFromString(string, "text/html");
-    const walked = walk(documentElement.documentElement);
+    return parseDocument(parser.parseFromString(string, "text/html"));
+}
+
+export function parseDocument(document: Document): Result<HtmlNode<never>> {
+    const walked = walk(document.documentElement);
     const value = walked[0];
 
     if (typeof value === "undefined") {
