@@ -2005,6 +2005,8 @@ const BINARY_OPERATOR_MAP: Partial<Record<ts.SyntaxKind, Expression["kind"]>> =
 const ASSIGNMENT_OPERATOR_MAP: Partial<
     Record<ts.SyntaxKind, NonNullable<AssignmentExpression["operator"]>>
 > = {
+    [ts.SyntaxKind.AmpersandAmpersandEqualsToken]: "&&=",
+    [ts.SyntaxKind.BarBarEqualsToken]: "||=",
     [ts.SyntaxKind.QuestionQuestionEqualsToken]: "??=",
     [ts.SyntaxKind.AmpersandEqualsToken]: "&=",
     [ts.SyntaxKind.BarEqualsToken]: "|=",

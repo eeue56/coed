@@ -1009,6 +1009,106 @@ export function testNullishAssignmentRoundTrip() {
     }
 }
 
+export function testLogicalAssignmentRoundTrip() {
+    assert.deepStrictEqual(expectOk(parseExpression("value &&= fallback")), {
+        kind: "AssignmentExpression",
+        operator: "&&=",
+        target: { kind: "NameLookupExpression", name: "value" },
+        value: { kind: "NameLookupExpression", name: "fallback" },
+    });
+    assert.deepStrictEqual(expectOk(parseExpression("value ||= fallback")), {
+        kind: "AssignmentExpression",
+        operator: "||=",
+        target: { kind: "NameLookupExpression", name: "value" },
+        value: { kind: "NameLookupExpression", name: "fallback" },
+    });
+
+    for (const source of [
+        "value &&= fallback",
+        "object.value &&= fallback",
+        "object[key()] &&= fallback()",
+        "value &&= other &&= fallback",
+        "value ||= fallback",
+        "object.value ||= fallback",
+        "object[key()] ||= fallback()",
+        "value ||= other ||= fallback",
+        "value ||= (first(), fallback())",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression])
+            .trim()
+            .replace(/;$/, "");
+        assert.strictEqual(generated, source);
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+    }
+
+    const typed = expectOk(
+        javascript.parseTypeScript(
+            "let value: boolean; value &&= true; value ||= false;",
+            "example.ts",
+        ),
+    );
+    assert.match(generateTypeScriptProgram(typed), /value &&= true/);
+    assert.match(generateTypeScriptProgram(typed), /value \|\|= false/);
+}
+
+export function testLogicalAssignmentsShortCircuitAndEvaluateTargetOnce() {
+    const cases = [
+        { operator: "&&=", initial: false, expected: false, callsRight: false },
+        {
+            operator: "&&=",
+            initial: true,
+            expected: "replacement",
+            callsRight: true,
+        },
+        { operator: "||=", initial: true, expected: true, callsRight: false },
+        {
+            operator: "||=",
+            initial: false,
+            expected: "replacement",
+            callsRight: true,
+        },
+    ];
+
+    for (const testCase of cases) {
+        const generated = generateProgram([
+            expectOk(
+                parseExpression(
+                    `getObject()[getKey()] ${testCase.operator} fallback()`,
+                ),
+            ),
+        ]);
+        const calls: string[] = [];
+        const object: { value: unknown } = { value: testCase.initial };
+        const result: unknown = runInNewContext(generated, {
+            getObject: () => {
+                calls.push("object");
+                return object;
+            },
+            getKey: () => {
+                calls.push("key");
+                return "value";
+            },
+            fallback: () => {
+                calls.push("fallback");
+                return "replacement";
+            },
+        });
+
+        assert.strictEqual(result, testCase.expected);
+        assert.strictEqual(object.value, testCase.expected);
+        assert.deepStrictEqual(
+            calls,
+            testCase.callsRight
+                ? ["object", "key", "fallback"]
+                : ["object", "key"],
+        );
+    }
+}
+
 export function testNullishAssignmentShortCircuitsAndEvaluatesTargetOnce() {
     const expression = expectOk(
         parseExpression("getObject()[getKey()] ??= fallback()"),
