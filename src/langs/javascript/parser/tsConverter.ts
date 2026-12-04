@@ -657,6 +657,10 @@ function convertClassBody(
                         kind: "FunctionDeclaration",
                         jsDoc: [],
                         isAsync,
+                        ...(ts.isMethodDeclaration(member) &&
+                        member.asteriskToken
+                            ? { isGenerator: true }
+                            : {}),
                         name,
                         parameters: parameters.names,
                         ...functionTypes(member, ctx, bindings),
@@ -695,6 +699,9 @@ function arrowOrFunctionToDeclaration(
         kind: "FunctionDeclaration",
         jsDoc: [],
         isAsync,
+        ...(ts.isFunctionExpression(fn) && fn.asteriskToken
+            ? { isGenerator: true }
+            : {}),
         name,
         parameters: parameters.names,
         ...functionTypes(fn, ctx),
@@ -1474,14 +1481,12 @@ function convertFunctionDeclaration(
             "Function declarations must have a body and a name unless they are default exports.",
         );
     }
-    if (node.asteriskToken) {
-        fail("Generator functions are not supported in this Coed AST.");
-    }
     const parameters = convertParameters(node.parameters, ctx);
     return {
         kind: "FunctionDeclaration",
         jsDoc: [],
         isAsync: modifierNamed(node, ts.SyntaxKind.AsyncKeyword),
+        ...(node.asteriskToken ? { isGenerator: true } : {}),
         name: node.name?.text ?? "default",
         parameters: parameters.names,
         ...functionTypes(node, ctx),
@@ -2167,6 +2172,7 @@ function precedence(expression: Expression): number {
         case "AssignmentExpression":
         case "IncreaseExpression":
         case "DecreaseExpression":
+        case "YieldExpression":
         case "SpreadExpression":
         case "CommaExpression":
             return 0;
@@ -2536,11 +2542,6 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
                     fail("Unsupported object member name.");
                 }
                 if (!prop.body) fail("Object members must have a body.");
-                if (ts.isMethodDeclaration(prop) && prop.asteriskToken) {
-                    fail(
-                        "Generator functions are not supported in this Coed AST.",
-                    );
-                }
                 const memberKind = ts.isGetAccessorDeclaration(prop)
                     ? "get"
                     : ts.isSetAccessorDeclaration(prop)
@@ -2556,6 +2557,9 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
                     memberKind,
                     name: nameNode.text,
                     isAsync: modifierNamed(prop, ts.SyntaxKind.AsyncKeyword),
+                    ...(ts.isMethodDeclaration(prop) && prop.asteriskToken
+                        ? { isGenerator: true }
+                        : {}),
                     parameters: parameters.names,
                     ...functionTypes(prop, ctx),
                     body: [
@@ -2648,10 +2652,17 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
             value: convertExpression(node.expression, ctx),
         };
 
+    if (ts.isYieldExpression(node)) {
+        return {
+            kind: "YieldExpression",
+            value: node.expression
+                ? convertExpression(node.expression, ctx)
+                : null,
+            ...(node.asteriskToken ? { isDelegated: true } : {}),
+        };
+    }
+
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-        if (ts.isFunctionExpression(node) && node.asteriskToken) {
-            fail("Generator functions are not supported in this Coed AST.");
-        }
         const parameters = convertParameters(node.parameters, ctx);
         const hasPrelude = parameters.prelude.length > 0;
         const bodyCtx = withFunction(ctx);
@@ -2664,6 +2675,7 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
             return {
                 kind: "FunctionExpression",
                 name: node.name?.text ?? null,
+                ...(node.asteriskToken ? { isGenerator: true } : {}),
                 ...signature,
                 body: [
                     ...parameters.prelude,

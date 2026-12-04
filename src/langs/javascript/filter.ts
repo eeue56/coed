@@ -1050,7 +1050,11 @@ export function filterExpression(
                 errors,
             };
         }
-        case "AwaitExpression": {
+        case "AwaitExpression":
+        case "YieldExpression": {
+            if (expression.value === null) {
+                return { value: [expression], errors: [] };
+            }
             const value = filterExpression(expression.value, filterRules);
             if (value.value.length === 0 || !isExpression(value.value[0])) {
                 return { value: [], errors: value.errors };

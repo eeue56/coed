@@ -213,6 +213,7 @@ export type ObjectMemberExpression = {
     memberKind: "method" | "get" | "set";
     name: string;
     isAsync: boolean;
+    isGenerator?: boolean;
     parameters: string[];
     restParameterIndex?: number;
     parameterTypeAnnotations?: (TypeNode | null)[];
@@ -252,6 +253,7 @@ export type FunctionExpression = Omit<
 > & {
     kind: "FunctionExpression";
     name: string | null;
+    isGenerator?: boolean;
     body: Ast[];
 };
 
@@ -266,6 +268,12 @@ export type SuperExpression = {
 export type AwaitExpression = {
     kind: "AwaitExpression";
     value: Expression;
+};
+
+export type YieldExpression = {
+    kind: "YieldExpression";
+    value: Expression | null;
+    isDelegated?: boolean;
 };
 
 export type ConditionalExpression = {
@@ -477,6 +485,7 @@ export type Expression = (
     | ThisExpression
     | SuperExpression
     | AwaitExpression
+    | YieldExpression
     | ConditionalExpression
     | RegexExpression
     | NullishCoalescingExpression
@@ -637,6 +646,7 @@ export type DoWhileLoop = {
 export type FunctionDeclaration = JsDoc & {
     kind: "FunctionDeclaration";
     isAsync: boolean;
+    isGenerator?: boolean;
     name: string;
     parameters: string[];
     restParameterIndex?: number;
@@ -870,6 +880,7 @@ export function isExpression(node: unknown): node is Expression {
         case "ThisExpression":
         case "SuperExpression":
         case "AwaitExpression":
+        case "YieldExpression":
         case "ConditionalExpression":
         case "RegexExpression":
         case "NullishCoalescingExpression":

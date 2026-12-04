@@ -640,6 +640,12 @@ function inspectNodeMembers(
                 "HasSideEffects",
                 inspectNode(node.value, bindings, functions, activeNodes),
             );
+        case "YieldExpression":
+            if (!node.value) return "HasSideEffects";
+            return combinePurity(
+                "HasSideEffects",
+                inspectNode(node.value, bindings, functions, activeNodes),
+            );
         case "ImportStatement":
             return "HasSideEffects";
         case "ArrayExpression":

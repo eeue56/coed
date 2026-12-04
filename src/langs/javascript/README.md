@@ -44,6 +44,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `for await (item of asyncItems) { ... }` inside async functions
 - Function declarations:
     - `function name(a, b) { ... }`
+    - Generator functions, including `yield` and `yield*`
     - Rest parameters (`function name(first, ...rest) { ... }`), including in function expressions, arrows, and methods
 - Classes and methods:
     - `class Name extends Base { method() { ... } }`
@@ -81,6 +82,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `fn(a, b)`
     - `obj.method(a)`
     - Regular and async function expressions, including named functions and IIFEs; regular functions retain dynamic `this` and their own `arguments`
+    - Generator function expressions, including `yield` and `yield*`
 - Class expressions, including anonymous and named classes and classes with `extends`
 - Arithmetic binary operators:
     - `+`, `-`, `*`, `/`

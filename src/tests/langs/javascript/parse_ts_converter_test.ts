@@ -2613,11 +2613,53 @@ export function testTsParseExportedTypeDeclarations() {
 
 export function testTsConversionErrorIncludesSourceLocation() {
     const error = expectErr(
-        parse("const value = 1;\nfunction* generate() { return 1; }"),
+        parse("const value = 1;\nnamespace Unsupported {}"),
     );
     assert.match(error, /I could not convert this TypeScript/);
     assert.match(error, /At line 2, column 1:/);
     assert.match(error, /\^/);
+}
+
+export async function testGeneratorFunctionsAndYieldRoundTrip() {
+    const cases = [
+        `function* values() {
+            yield 1;
+            yield;
+            yield* [2, 3];
+            return 4;
+        }
+        JSON.stringify([...values()]);`,
+        `const values = function* () { yield 4; yield 5; };
+        JSON.stringify([...values()]);`,
+        `const values = { *items() { yield 6; } };
+        JSON.stringify([...values.items()]);`,
+        `class Values { *items() { yield 7; } }
+        JSON.stringify([...new Values().items()]);`,
+    ];
+    const expectedValues = ["[1,null,2,3]", "[4,5]", "[6]", "[7]"];
+
+    for (const [index, source] of cases.entries()) {
+        const program = expectOk(parse(source));
+        const generated = generateProgram(program);
+        assert.strictEqual(runInNewContext(generated), expectedValues[index]);
+        expectOk(parse(generated));
+    }
+
+    const asyncGeneratorSource = `async function* values() {
+        yield 8;
+        yield* [9, 10];
+    }
+    async function collect() {
+        const result = [];
+        for await (const value of values()) result.push(value);
+        return result.join(",");
+    }
+    collect();`;
+    const asyncGenerator = generateProgram(
+        expectOk(parse(asyncGeneratorSource)),
+    );
+    assert.strictEqual(await runInNewContext(asyncGenerator), "8,9,10");
+    expectOk(parse(asyncGenerator));
 }
 
 export function testTsOptionalChainingPreservesOptionalPropertyAccess() {
