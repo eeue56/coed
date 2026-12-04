@@ -746,21 +746,20 @@ function convertClassicForInitDeclaration(
 }
 
 function convertClassicFor(node: ts.ForStatement, ctx: Ctx): Ast {
-    if (!node.initializer || !ts.isVariableDeclarationList(node.initializer)) {
-        fail("`for` loop initializer must be a `let`/`const` declaration.");
-    }
-    if (!node.condition || !node.incrementor) {
-        fail(
-            "`for` loop must have an init declarator, condition, and increment.",
-        );
-    }
-
     const loopCtx = withLoop(ctx);
     return {
         kind: "ClassicForLoop",
-        init: convertClassicForInit(node.initializer, ctx),
-        condition: convertExpression(node.condition, loopCtx),
-        increment: convertExpression(node.incrementor, loopCtx),
+        init: node.initializer
+            ? ts.isVariableDeclarationList(node.initializer)
+                ? convertClassicForInit(node.initializer, ctx)
+                : convertExpression(node.initializer, ctx)
+            : null,
+        condition: node.condition
+            ? convertExpression(node.condition, loopCtx)
+            : null,
+        increment: node.incrementor
+            ? convertExpression(node.incrementor, loopCtx)
+            : null,
         body: convertBlockOrSingle(node.statement, loopCtx),
     };
 }

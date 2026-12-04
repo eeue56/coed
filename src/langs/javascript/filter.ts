@@ -77,8 +77,18 @@ function filterClassicForInit(
     value: ClassicForLoop["init"] | null;
     errors: FilterError<JsNode>[];
 } {
+    if (!init) return { value: null, errors: [] };
     if (init.kind === "ForLoopInit") {
         return filterForLoopInit(init, filterRules);
+    }
+
+    if (isExpression(init)) {
+        const filtered = filterExpression(init, filterRules);
+        const value = filtered.value[0];
+        return {
+            value: isExpression(value) ? value : null,
+            errors: filtered.errors,
+        };
     }
 
     const filtered = filterAst(init, filterRules);
@@ -135,8 +145,12 @@ function filterClassicForLoop(
     filterRules: FilterRule<JsNode>[],
 ): FilterResult<JsNode[], JsNode> {
     const init = filterClassicForInit(ast.init, filterRules);
-    const condition = filterExpression(ast.condition, filterRules);
-    const increment = filterExpression(ast.increment, filterRules);
+    const condition = ast.condition
+        ? filterExpression(ast.condition, filterRules)
+        : { value: [], errors: [] };
+    const increment = ast.increment
+        ? filterExpression(ast.increment, filterRules)
+        : { value: [], errors: [] };
     const body = filterAsts(ast.body, filterRules);
     const errors = [
         ...init.errors,
@@ -145,18 +159,14 @@ function filterClassicForLoop(
         ...body.errors,
     ];
 
-    if (
-        !init.value ||
-        condition.value.length === 0 ||
-        increment.value.length === 0 ||
-        !body.value.every(isAst)
-    ) {
-        return { value: [], errors };
-    }
-
     const conditionValue = condition.value[0];
     const incrementValue = increment.value[0];
-    if (!isExpression(conditionValue) || !isExpression(incrementValue)) {
+    if (
+        (ast.init !== null && !init.value) ||
+        (ast.condition !== null && !isExpression(conditionValue)) ||
+        (ast.increment !== null && !isExpression(incrementValue)) ||
+        !body.value.every(isAst)
+    ) {
         return { value: [], errors };
     }
 
@@ -165,8 +175,8 @@ function filterClassicForLoop(
             {
                 ...ast,
                 init: init.value,
-                condition: conditionValue,
-                increment: incrementValue,
+                condition: isExpression(conditionValue) ? conditionValue : null,
+                increment: isExpression(incrementValue) ? incrementValue : null,
                 body: body.value,
             },
         ],

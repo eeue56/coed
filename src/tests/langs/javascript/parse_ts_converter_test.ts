@@ -1166,6 +1166,75 @@ export function testTsParseForLoopWithMultipleInitializers() {
     );
 }
 
+export function testTsParseForLoopsWithOptionalClauses() {
+    const cases = [
+        ["for (;;) { break; }", "for (; ; ) {\n    break;\n}"],
+        [
+            "for (let i = 0;; i++) { break; }",
+            "for (let i = 0; ; i++) {\n    break;\n}",
+        ],
+        [
+            "for (let i = 0; i < 3;) { i++; }",
+            "for (let i = 0; i < 3; ) {\n    i++;\n}",
+        ],
+        ["for (; ready; next()) {}", "for (; ready; next()) {}"],
+        [
+            "for (i = 0, j = 1; i < 3; i++, j++) {}",
+            "for (i = 0, j = 1; i < 3; i++, j++) {}",
+        ],
+    ];
+
+    for (const [source, expected] of cases) {
+        const program = expectOk(parse(source));
+        assert.strictEqual(generateProgram(program), expected);
+        assert.deepStrictEqual(expectOk(parse(expected)), program);
+        assert.deepStrictEqual(javascript.filter([], program).value, program);
+    }
+
+    const source = `
+        let i = 0;
+        let total = 0;
+        for (i = 0; ; i++) {
+            if (i === 2) continue;
+            if (i === 4) break;
+            total += i;
+        }
+        total;
+    `;
+    assert.strictEqual(
+        runInNewContext(generateProgram(expectOk(parse(source)))),
+        4,
+    );
+    assert.strictEqual(runInNewContext(source), 4);
+}
+
+export function testOptionalForClausesAreFilteredAndInspected() {
+    for (const source of [
+        "for (effect();; ) {}",
+        "for (; effect(); ) {}",
+        "for (;; effect()) {}",
+    ]) {
+        const program = expectOk(parse(source));
+        assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+        const filtered = javascript.filter(
+            [
+                {
+                    shouldKeep: (node) =>
+                        node.kind !== "FunctionCallExpression",
+                    reason: "No calls",
+                },
+            ],
+            program,
+        );
+        assert.deepStrictEqual(filtered.value, []);
+        assert.strictEqual(filtered.errors.length, 1);
+    }
+    assert.strictEqual(
+        javascript.checkPurity(expectOk(parse("for (;;) { break; }"))),
+        "Pure",
+    );
+}
+
 export function testTsParseDatawrapperHeightListener() {
     expectOk(
         parse(

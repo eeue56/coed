@@ -563,9 +563,10 @@ export type ClassicForLoopInit = {
 
 export type ClassicForLoop = {
     kind: "ClassicForLoop";
-    init: LetStatement | ConstStatement | ClassicForLoopInit;
-    condition: Expression;
-    increment: Expression;
+    init:
+        LetStatement | ConstStatement | ClassicForLoopInit | Expression | null;
+    condition: Expression | null;
+    increment: Expression | null;
     body: Ast[];
 };
 

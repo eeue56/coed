@@ -149,6 +149,7 @@ function generateForLoopInitDeclaration(
 }
 
 function generateForInit(ast: ClassicForLoop["init"]): string {
+    if (!ast) return "";
     if (ast.kind === "ForLoopInit") {
         const declarations = ast.declarations
             .map(generateForLoopInitDeclaration)
@@ -163,9 +164,8 @@ function generateForInit(ast: ClassicForLoop["init"]): string {
         case "ConstStatement": {
             return `const ${ast.name} = ${generateExpression(ast.value)}`;
         }
-        default: {
-            return generateAST(ast, 0).replace(/;$/, "");
-        }
+        default:
+            return generateExpression(ast);
     }
 }
 
@@ -616,7 +616,7 @@ function generateAstContent(ast: Ast, level: number): string {
         case "ClassicForLoop": {
             return indent(
                 level,
-                `for (${generateForInit(ast.init)}; ${generateExpression(ast.condition)}; ${generateExpression(ast.increment)}) ${generateBlock(ast.body, level)}`,
+                `for (${generateForInit(ast.init)}; ${ast.condition ? generateExpression(ast.condition) : ""}; ${ast.increment ? generateExpression(ast.increment) : ""}) ${generateBlock(ast.body, level)}`,
             );
         }
         case "DoWhileLoop": {

@@ -146,6 +146,7 @@ function inspectClassicForInit(
     functions: Map<string, Purity>,
     activeNodes: WeakSet<object>,
 ): Purity {
+    if (!init) return "Pure";
     if (init.kind !== "ForLoopInit") {
         return inspectNode(init, bindings, functions, activeNodes);
     }
@@ -491,14 +492,14 @@ function inspectNodeMembers(
                     activeNodes,
                 ),
                 combinePurity(
-                    inspectNode(
+                    inspectOptionalNode(
                         node.condition,
                         bindings,
                         functions,
                         activeNodes,
                     ),
                     combinePurity(
-                        inspectNode(
+                        inspectOptionalNode(
                             node.increment,
                             bindings,
                             functions,

@@ -25,6 +25,12 @@ function sanitizeForLoopInit(
     init: ClassicForLoop["init"],
     filterRule: FilterRule<JsNode>,
 ): ClassicForLoop["init"] | null {
+    if (!init) return null;
+    if (isExpression(init)) {
+        const filtered = javascript.filter([filterRule], [init]);
+        const value = filtered.value[0];
+        return isExpression(value) ? value : null;
+    }
     if (init.kind !== "ForLoopInit") {
         const filtered = javascript.filter([filterRule], [init.value]);
         if (filtered.value.length === 0) return null;
@@ -117,19 +123,26 @@ function sanitizeAst(ast: Ast, filterRule: FilterRule<JsNode>): JsNode | null {
         }
         case "ClassicForLoop": {
             const init = sanitizeForLoopInit(ast.init, filterRule);
-            if (!init) return null;
-            const condition = javascript.filter([filterRule], [ast.condition]);
-            const increment = javascript.filter([filterRule], [ast.increment]);
+            if (ast.init && !init) return null;
+            const condition = ast.condition
+                ? javascript.filter([filterRule], [ast.condition]).value[0]
+                : null;
+            const increment = ast.increment
+                ? javascript.filter([filterRule], [ast.increment]).value[0]
+                : null;
 
-            if (condition.value.length === 0 || increment.value.length === 0) {
+            if (
+                (ast.condition && !isExpression(condition)) ||
+                (ast.increment && !isExpression(increment))
+            ) {
                 return null;
             }
 
             return {
                 ...ast,
                 init,
-                condition: condition.value[0] as Expression,
-                increment: increment.value[0] as Expression,
+                condition: isExpression(condition) ? condition : null,
+                increment: isExpression(increment) ? increment : null,
                 body: sanitizeProgram(ast.body, filterRule),
             };
         }
