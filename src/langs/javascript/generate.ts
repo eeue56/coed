@@ -188,6 +188,24 @@ function generateForDestructuringTarget(
     return generateExpression(target);
 }
 
+function generateAssignmentExpression(
+    expression: Extract<Expression, { kind: "AssignmentExpression" }>,
+    level: number,
+): string {
+    const target = isForDestructuringPattern(expression.target)
+        ? generateForDestructuringPattern(expression.target)
+        : generateExpression(expression.target, level);
+    const assignment = `${target} ${expression.operator ?? "="} ${generateExpression(expression.value, level)}`;
+    if (
+        isForDestructuringPattern(expression.target) &&
+        expression.target.kind === "ForObjectPattern"
+    ) {
+        return `(${assignment})`;
+    }
+
+    return assignment;
+}
+
 function generateForDestructuringElement(
     element: ForDestructuringElement,
 ): string {
@@ -454,7 +472,7 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             return `...${generateExpression(expression.value, level)}`;
         }
         case "AssignmentExpression": {
-            return `${generateExpression(expression.target, level)} ${expression.operator ?? "="} ${generateExpression(expression.value, level)}`;
+            return generateAssignmentExpression(expression, level);
         }
         case "FunctionExpression":
         case "ArrowFunctionExpression": {

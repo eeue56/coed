@@ -518,8 +518,9 @@ function inspectNodeMembers(
             );
         }
         case "AssignmentExpression": {
-            const targetPurity = inspectAssignmentTarget(
+            const targetPurity = inspectForDestructuringTarget(
                 node.target,
+                false,
                 bindings,
                 functions,
                 activeNodes,

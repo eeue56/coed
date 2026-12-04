@@ -909,10 +909,14 @@ export function filterExpression(
             };
         }
         case "AssignmentExpression": {
-            const target = filterExpression(expression.target, filterRules);
+            const target = filterForDestructuringTarget(
+                expression.target,
+                false,
+                filterRules,
+            );
             const value = filterExpression(expression.value, filterRules);
             if (
-                target.value.length === 0 ||
+                target.value === null ||
                 value.value.length === 0 ||
                 !isExpression(value.value[0])
             ) {
@@ -926,7 +930,7 @@ export function filterExpression(
                 value: [
                     {
                         ...expression,
-                        target: target.value[0] as typeof expression.target,
+                        target: target.value,
                         value: value.value[0],
                     },
                 ],

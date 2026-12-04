@@ -15,8 +15,8 @@ import type {
     ConstStatement,
     DecoratedDeclaration,
     EnumDeclaration,
-    Expression,
     ExportDeclarationStatement,
+    Expression,
     ForArrayPatternElement,
     ForDestructuringBinding,
     ForDestructuringElement,
@@ -2023,12 +2023,28 @@ function preserveAssignmentValueParentheses(
     return { kind: "ParenthesizedExpression", value };
 }
 
+function convertAssignmentTarget(
+    node: ts.Expression,
+    ctx: Ctx,
+    operator: AssignmentExpression["operator"] | undefined,
+): ForDestructuringTarget {
+    const isDestructuringAssignment =
+        operator === undefined &&
+        (ts.isArrayLiteralExpression(node) ||
+            ts.isObjectLiteralExpression(node));
+    if (!isDestructuringAssignment) {
+        return assignmentTarget(convertExpression(node, ctx));
+    }
+
+    return convertForInOfAssignmentTarget(node, ctx);
+}
+
 function convertAssignmentExpression(
     node: ts.BinaryExpression,
     ctx: Ctx,
     operator?: AssignmentExpression["operator"],
 ): AssignmentExpression {
-    const target = assignmentTarget(convertExpression(node.left, ctx));
+    const target = convertAssignmentTarget(node.left, ctx, operator);
     const value = convertExpression(node.right, ctx);
 
     if (operator === undefined) {

@@ -229,7 +229,7 @@ export type AssignmentTarget =
 export type AssignmentExpression = {
     kind: "AssignmentExpression";
     operator?: "&&=" | "||=" | "??=" | "&=" | "|=" | "^=";
-    target: AssignmentTarget;
+    target: ForDestructuringTarget;
     value: Expression;
 };
 

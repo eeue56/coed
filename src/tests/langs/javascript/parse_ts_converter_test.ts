@@ -982,6 +982,73 @@ export function testTsParseFunctionAndMemberExpressions() {
     );
 }
 
+export function testDestructuringAssignmentsRoundTrip() {
+    const cases = [
+        `let first = 0;
+         let rest = [];
+         [first, , ...rest] = [1, 2, 3, 4];
+         first + ":" + rest.join(",");`,
+        `let value = 0;
+         ({ value } = { value: 7 });
+         value;`,
+        `let keyCalls = 0;
+         let fallbackCalls = 0;
+         let value = 0;
+         function getKey() { keyCalls++; return "value"; }
+         function fallback() { fallbackCalls++; return 4; }
+         ({ [getKey()]: value = fallback() } = { value: 9 });
+         value + ":" + keyCalls + ":" + fallbackCalls;`,
+    ];
+
+    const expectedValues = ["1:3,4", 7, "9:1:0"];
+    for (const [index, source] of cases.entries()) {
+        const program = expectOk(parse(source));
+        const generated = generateProgram(program);
+        assert.strictEqual(runInNewContext(generated), expectedValues[index]);
+        expectOk(parse(generated));
+    }
+
+    const arrayAssignment = expectOk(
+        parseExpression("[first, ...rest] = values"),
+    );
+    assert.strictEqual(arrayAssignment.kind, "AssignmentExpression");
+    if (arrayAssignment.kind !== "AssignmentExpression") {
+        throw new Error("Expected an assignment expression");
+    }
+    assert.strictEqual(arrayAssignment.target.kind, "ForArrayPattern");
+
+    const objectAssignment = expectOk(
+        parseExpression("({ value } = source)"),
+    );
+    assert.strictEqual(objectAssignment.kind, "AssignmentExpression");
+    if (objectAssignment.kind !== "AssignmentExpression") {
+        throw new Error("Expected an assignment expression");
+    }
+    assert.strictEqual(objectAssignment.target.kind, "ForObjectPattern");
+
+    const effectfulTarget = expectOk(
+        parse("let value = 0; ({ [effect()]: value } = source);"),
+    );
+    assert.strictEqual(
+        javascript.checkPurity(effectfulTarget),
+        "HasSideEffects",
+    );
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) => node.kind !== "FunctionCallExpression",
+                reason: "No calls",
+            },
+        ],
+        effectfulTarget,
+    );
+    assert.deepStrictEqual(
+        filtered.value.map((node) => node.kind),
+        ["LetStatement"],
+    );
+    assert.strictEqual(filtered.errors.length, 1);
+}
+
 export function testNullishAssignmentRoundTrip() {
     assert.deepStrictEqual(expectOk(parseExpression("value ??= fallback")), {
         kind: "AssignmentExpression",
