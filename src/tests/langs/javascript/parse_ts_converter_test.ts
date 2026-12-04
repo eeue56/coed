@@ -822,6 +822,128 @@ export function testTsParseAdditionalOperators() {
     });
 }
 
+export function testRemainingCompoundAssignmentsRoundTripAndEvaluateOnce() {
+    for (const operator of ["*=", "/=", "%=", "**=", "<<=", ">>=", ">>>="]) {
+        const source = `getObject()[getKey()] ${operator} (first(), operand())`;
+        const expression = expectOk(parseExpression(source));
+        assert.strictEqual(expression.kind, "AssignmentExpression");
+        assert.strictEqual(expression.operator, operator);
+        const generated = generateProgram([expression]);
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+
+        const execute = (code: string) => {
+            const calls: string[] = [];
+            const object = { value: 24 };
+            const result: unknown = runInNewContext(code, {
+                getObject: () => (calls.push("object"), object),
+                getKey: () => (calls.push("key"), "value"),
+                first: () => calls.push("first"),
+                operand: () => (calls.push("operand"), 2),
+            });
+            return { result, value: object.value, calls };
+        };
+        assert.deepStrictEqual(execute(generated), execute(source));
+
+        const typed = expectOk(
+            javascript.parseTypeScript(
+                `let value: number = 24; value ${operator} 2;`,
+                "example.ts",
+            ),
+        );
+        assert.ok(
+            generateTypeScriptProgram(typed).includes(`value ${operator} 2`),
+        );
+        expectOk(parse(generateTypeScriptProgram(typed)));
+    }
+}
+
+export function testComplexUpdateTargetsAndCommaAssignments() {
+    for (const source of [
+        "getObject()[getKey()] += (first(), operand())",
+        "getObject()[getKey()] -= (first(), operand())",
+        "getObject()[getKey()]++",
+        "getObject()[getKey()]--",
+        "++getObject()[getKey()]",
+        "--getObject()[getKey()]",
+        "getObject()[getKey()] = (first(), operand())",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression]);
+        const execute = (code: string) => {
+            const calls: string[] = [];
+            const object = { value: 8 };
+            const result: unknown = runInNewContext(code, {
+                getObject: () => (calls.push("object"), object),
+                getKey: () => (calls.push("key"), "value"),
+                first: () => calls.push("first"),
+                operand: () => (calls.push("operand"), 2),
+            });
+            return { result, value: object.value, calls };
+        };
+        assert.deepStrictEqual(execute(generated), execute(source));
+        assert.deepStrictEqual(
+            expectOk(parseExpression(generated)),
+            expression,
+        );
+        assert.strictEqual(
+            javascript.checkPurity([expression]),
+            "HasSideEffects",
+        );
+        const filtered = javascript.filter(
+            [
+                {
+                    shouldKeep: (node) =>
+                        node.kind !== "FunctionCallExpression" ||
+                        node.functionName !== "getKey",
+                    reason: "No key calls",
+                },
+            ],
+            [expression],
+        );
+        assert.strictEqual(filtered.value.length, 0);
+        assert.strictEqual(filtered.errors.length, 1);
+    }
+}
+
+export function testUpdatesPreserveTypeScriptTargetAssertions() {
+    const source =
+        "let object: { value: number } | null = null; object!.value++; ++object!.value; object!.value += 1;";
+    const program = expectOk(javascript.parseTypeScript(source, "example.ts"));
+    const generated = generateTypeScriptProgram(program);
+    assert.match(generated, /object!\.value\+\+/);
+    assert.match(generated, /\+\+object!\.value/);
+    assert.match(generated, /object!\.value \+= 1/);
+    expectOk(javascript.parseTypeScript(generated, "example.ts"));
+}
+
+export function testOperatorParenthesesPreserveEvaluation() {
+    for (const source of [
+        "(-2) ** 2",
+        "(-0) ** 3",
+        "(-x) ** 2",
+        "-(-2)",
+        "-(-0)",
+        "(a ? b : c) ? d : e",
+        "(a = b) ? d : e",
+        "a ? (b(), c()) : d",
+        "a ? b : (c(), d)",
+    ]) {
+        const expression = expectOk(parseExpression(source));
+        const generated = generateProgram([expression]);
+        expectOk(parseExpression(generated));
+        const b = () => 1;
+        const c = () => 2;
+        const context = () => ({ x: 2, a: true, b, c, d: 3, e: 4 });
+        assert.strictEqual(
+            runInNewContext(generated, context()),
+            runInNewContext(source, context()),
+        );
+    }
+}
+
 export function testTsParseTryFinallyAndImportForms() {
     const [tryNode] = expectOk(parse("try { a(); } finally { b(); }"));
     assert.strictEqual(tryNode.kind, "TryFinallyStatement");
@@ -1017,9 +1139,7 @@ export function testDestructuringAssignmentsRoundTrip() {
     }
     assert.strictEqual(arrayAssignment.target.kind, "ForArrayPattern");
 
-    const objectAssignment = expectOk(
-        parseExpression("({ value } = source)"),
-    );
+    const objectAssignment = expectOk(parseExpression("({ value } = source)"));
     assert.strictEqual(objectAssignment.kind, "AssignmentExpression");
     if (objectAssignment.kind !== "AssignmentExpression") {
         throw new Error("Expected an assignment expression");

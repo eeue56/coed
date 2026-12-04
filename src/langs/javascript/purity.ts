@@ -537,11 +537,29 @@ function inspectNodeMembers(
         case "DecrementExpression":
         case "PrefixIncrementExpression":
         case "PrefixDecrementExpression":
-            return bindings.has(node.variable) ? "Pure" : "ModifiesInputs";
+            return typeof node.variable === "string"
+                ? bindings.has(node.variable)
+                    ? "Pure"
+                    : "ModifiesInputs"
+                : inspectAssignmentTarget(
+                      node.variable,
+                      bindings,
+                      functions,
+                      activeNodes,
+                  );
         case "IncreaseExpression":
         case "DecreaseExpression":
             return combinePurity(
-                bindings.has(node.variable) ? "Pure" : "ModifiesInputs",
+                typeof node.variable === "string"
+                    ? bindings.has(node.variable)
+                        ? "Pure"
+                        : "ModifiesInputs"
+                    : inspectAssignmentTarget(
+                          node.variable,
+                          bindings,
+                          functions,
+                          activeNodes,
+                      ),
                 inspectNode(node.amount, bindings, functions, activeNodes),
             );
         case "CallExpression":

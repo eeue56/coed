@@ -85,16 +85,15 @@ Some accepted input is normalized into canonical subset nodes:
     - Generator function expressions, including `yield` and `yield*`
 - Class expressions, including anonymous and named classes and classes with `extends`
 - Arithmetic binary operators:
-    - `+`, `-`, `*`, `/`
-    - Standard precedence (`*`/`/` before `+`/`-`)
+    - `+`, `-`, `*`, `/`, `%`, `**`
 - Comparison operators:
-    - `===`, `!==`, `<`, `>`, `<=`, `>=`
+    - `==`, `!=`, `===`, `!==`, `<`, `>`, `<=`, `>=`, `in`, `instanceof`
 - Logical operators:
-    - `&&`, `||`
-    - Standard precedence (`&&` before `||`)
-- Assignment operators: `=`, `+=`, `-=`, `&&=`, `||=`, `??=`, `&=`, `|=`, `^=`
-- Postfix operators:
-    - `name++`, `name--`
+    - `&&`, `||`, `??`, `!`
+- Bitwise operators: `&`, `|`, `^`, `~`, `<<`, `>>`, `>>>`
+- Assignment operators: `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `**=`, `<<=`, `>>=`, `>>>=`, `&&=`, `||=`, `??=`, `&=`, `|=`, `^=`
+- Prefix and postfix updates: `++`, `--`, including computed assignment targets
+- Other expression operators: unary `+` and `-`, `typeof`, `void`, `delete`, conditional `?:`, and comma `,`
 
 ### Current subset limitations
 

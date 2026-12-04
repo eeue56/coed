@@ -10,6 +10,7 @@ import {
     isExpression,
     isForArrayHole,
     isForDestructuringPattern,
+    type AssignmentTarget,
     type Ast,
     type ClassDeclaration,
     type ClassExpression,
@@ -29,6 +30,27 @@ import {
     type Program,
 } from "./types.ts";
 
+type UpdateExpression = Extract<
+    Expression,
+    {
+        kind:
+            | "IncrementExpression"
+            | "DecrementExpression"
+            | "PrefixIncrementExpression"
+            | "PrefixDecrementExpression";
+    }
+>;
+
+type CompoundUpdateExpression = Extract<
+    Expression,
+    { kind: "IncreaseExpression" | "DecreaseExpression" }
+>;
+
+type BinaryExpression = Extract<
+    Expression,
+    { left: Expression; right: Expression }
+>;
+
 function filterClass(
     node: ClassDeclaration | ClassExpression,
     filterRules: FilterRule<JsNode>[],
@@ -41,8 +63,10 @@ function filterClass(
     if (!body.value.every(isAst)) return { value: [], errors };
 
     let filteredSuperClass: Expression | null = null;
-    if (node.superClass) {
-        if (!isExpression(superClass.value[0])) return { value: [], errors };
+    if (node.superClass && !isExpression(superClass.value[0])) {
+        return { value: [], errors };
+    }
+    if (node.superClass && isExpression(superClass.value[0])) {
         filteredSuperClass = superClass.value[0];
     }
 
@@ -389,6 +413,90 @@ function filterForInOfLoop(
     return { value: [filteredLoop], errors };
 }
 
+function filterIfStatement(
+    ast: IfStatement,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const condition = filterExpression(ast.condition, filterRules);
+    const thenBranch = filterAsts(ast.thenBranch, filterRules);
+    const elseIf = ast.elseIf ? filterAst(ast.elseIf, filterRules) : undefined;
+    const elseBranch = ast.elseBranch
+        ? filterAsts(ast.elseBranch, filterRules)
+        : undefined;
+    const errors = [
+        ...condition.errors,
+        ...thenBranch.errors,
+        ...(elseIf?.errors ?? []),
+        ...(elseBranch?.errors ?? []),
+    ];
+
+    if (condition.value.length !== 1 || !isExpression(condition.value[0])) {
+        return { value: [], errors };
+    }
+    if (!thenBranch.value.every(isAst)) return { value: [], errors };
+    if (
+        elseIf &&
+        (elseIf.value.length !== 1 || elseIf.value[0].kind !== "IfStatement")
+    ) {
+        return { value: [], errors };
+    }
+    if (elseBranch && !elseBranch.value.every(isAst)) {
+        return { value: [], errors };
+    }
+
+    const filteredIf: IfStatement = {
+        ...ast,
+        condition: condition.value[0],
+        thenBranch: thenBranch.value,
+    };
+    if (elseIf && elseIf.value[0].kind === "IfStatement") {
+        filteredIf.elseIf = elseIf.value[0];
+    }
+    if (elseBranch && elseBranch.value.every(isAst)) {
+        filteredIf.elseBranch = elseBranch.value;
+    }
+
+    return { value: [filteredIf], errors };
+}
+
+function filterTryFinallyStatement(
+    ast: Extract<Ast, { kind: "TryFinallyStatement" }>,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const tryBlock = filterAsts(ast.tryBlock, filterRules);
+    const catchBlock = ast.catchBlock
+        ? filterAsts(ast.catchBlock, filterRules)
+        : null;
+    const finallyBlock = filterAsts(ast.finallyBlock, filterRules);
+    const errors = [
+        ...tryBlock.errors,
+        ...(catchBlock?.errors ?? []),
+        ...finallyBlock.errors,
+    ];
+
+    if (!tryBlock.value.every(isAst)) return { value: [], errors };
+    if (!finallyBlock.value.every(isAst)) return { value: [], errors };
+    if (catchBlock && !catchBlock.value.every(isAst)) {
+        return { value: [], errors };
+    }
+
+    let filteredCatchBlock: Ast[] | null = null;
+    if (catchBlock && catchBlock.value.every(isAst)) {
+        filteredCatchBlock = catchBlock.value;
+    }
+    return {
+        value: [
+            {
+                ...ast,
+                tryBlock: tryBlock.value,
+                catchBlock: filteredCatchBlock,
+                finallyBlock: finallyBlock.value,
+            },
+        ],
+        errors,
+    };
+}
+
 /**
  *
  * @param ast ast to filter
@@ -470,71 +578,8 @@ function filterAst(
         case "ClassDeclaration": {
             return filterClass(ast, filterRules);
         }
-        case "IfStatement": {
-            const condition = filterExpression(ast.condition, filterRules);
-            const thenBranch = filterAsts(ast.thenBranch, filterRules);
-            const elseIf = ast.elseIf
-                ? filterAst(ast.elseIf, filterRules)
-                : undefined;
-            const elseBranch = ast.elseBranch
-                ? filterAsts(ast.elseBranch, filterRules)
-                : undefined;
-
-            const errors = [
-                ...condition.errors,
-                ...thenBranch.errors,
-                ...(elseIf?.errors || []),
-                ...(elseBranch?.errors || []),
-            ];
-
-            if (condition.value.length !== 1) {
-                return { value: [], errors };
-            }
-
-            let filteredElseIf: IfStatement | undefined = undefined;
-            if (elseIf) {
-                if (elseIf.value.length !== 1) {
-                    return { value: [], errors };
-                }
-
-                const candidateElseIf = elseIf.value[0];
-                if (candidateElseIf.kind !== "IfStatement") {
-                    return { value: [], errors };
-                }
-
-                filteredElseIf = candidateElseIf;
-            }
-
-            if (!isExpression(condition.value[0])) {
-                return { value: [], errors };
-            }
-
-            if (!thenBranch.value.every(isAst)) {
-                return { value: [], errors };
-            }
-
-            const ifs: IfStatement = {
-                ...ast,
-                condition: condition.value[0],
-                thenBranch: thenBranch.value,
-            };
-
-            if (typeof filteredElseIf !== "undefined") {
-                ifs.elseIf = filteredElseIf;
-            }
-
-            if (typeof elseBranch !== "undefined") {
-                if (!elseBranch.value.every(isAst)) {
-                    return { value: [], errors };
-                }
-                ifs.elseBranch = elseBranch.value;
-            }
-
-            return {
-                value: [ifs],
-                errors,
-            };
-        }
+        case "IfStatement":
+            return filterIfStatement(ast, filterRules);
         case "LetStatement": {
             const expression = filterExpression(ast.value, filterRules);
             if (
@@ -612,58 +657,8 @@ function filterAst(
                 errors: [...tryBlock.errors, ...catchBlock.errors],
             };
         }
-        case "TryFinallyStatement": {
-            const tryBlock = filterAsts(ast.tryBlock, filterRules);
-            const catchBlock = ast.catchBlock
-                ? filterAsts(ast.catchBlock, filterRules)
-                : null;
-            const finallyBlock = filterAsts(ast.finallyBlock, filterRules);
-
-            if (
-                !tryBlock.value.every(isAst) ||
-                !finallyBlock.value.every(isAst)
-            ) {
-                return {
-                    value: [],
-                    errors: [
-                        ...tryBlock.errors,
-                        ...(catchBlock ? catchBlock.errors : []),
-                        ...finallyBlock.errors,
-                    ],
-                };
-            }
-
-            let catchValue: Ast[] | null = null;
-            if (catchBlock) {
-                if (!catchBlock.value.every(isAst)) {
-                    return {
-                        value: [],
-                        errors: [
-                            ...tryBlock.errors,
-                            ...catchBlock.errors,
-                            ...finallyBlock.errors,
-                        ],
-                    };
-                }
-                catchValue = catchBlock.value;
-            }
-
-            return {
-                value: [
-                    {
-                        ...ast,
-                        tryBlock: tryBlock.value,
-                        catchBlock: catchValue,
-                        finallyBlock: finallyBlock.value,
-                    },
-                ],
-                errors: [
-                    ...tryBlock.errors,
-                    ...(catchBlock ? catchBlock.errors : []),
-                    ...finallyBlock.errors,
-                ],
-            };
-        }
+        case "TryFinallyStatement":
+            return filterTryFinallyStatement(ast, filterRules);
         case "ImportStatement":
         case "ImportNamespaceStatement": {
             return { value: [ast], errors: [] };
@@ -779,6 +774,193 @@ export function filterAsts(
     return { value: toReturn, errors };
 }
 
+function filterObjectExpression(
+    expression: Extract<Expression, { kind: "ObjectExpression" }>,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const properties: [string, Expression][] = [];
+    const errors: FilterError<JsNode>[] = [];
+
+    for (const [key, value] of Object.entries(expression.properties)) {
+        const filtered = filterExpression(value, filterRules);
+        errors.push(...filtered.errors);
+        if (filtered.value.length === 0 || !isExpression(filtered.value[0])) {
+            continue;
+        }
+        properties.push([key, filtered.value[0]]);
+    }
+
+    return {
+        value: [{ ...expression, properties: Object.fromEntries(properties) }],
+        errors,
+    };
+}
+
+function filterBinaryExpression(
+    expression: BinaryExpression,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const left = filterExpression(expression.left, filterRules);
+    const right = filterExpression(expression.right, filterRules);
+    const errors = [...left.errors, ...right.errors];
+
+    if (
+        left.value.length === 0 ||
+        right.value.length === 0 ||
+        !isExpression(left.value[0]) ||
+        !isExpression(right.value[0])
+    ) {
+        return { value: [], errors };
+    }
+
+    return {
+        value: [{ ...expression, left: left.value[0], right: right.value[0] }],
+        errors,
+    };
+}
+
+function filterUpdateTarget(
+    target: string | AssignmentTarget,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<string | AssignmentTarget | null, JsNode> {
+    if (typeof target === "string") return { value: target, errors: [] };
+
+    const filtered = filterForDestructuringTarget(target, false, filterRules);
+    if (!filtered.value || isForDestructuringPattern(filtered.value)) {
+        return { value: null, errors: filtered.errors };
+    }
+
+    return { value: filtered.value, errors: filtered.errors };
+}
+
+function filterUpdateExpression(
+    expression: UpdateExpression,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const target = filterUpdateTarget(expression.variable, filterRules);
+    if (target.value === null) return { value: [], errors: target.errors };
+
+    return {
+        value: [{ ...expression, variable: target.value }],
+        errors: target.errors,
+    };
+}
+
+function filterCompoundUpdateExpression(
+    expression: CompoundUpdateExpression,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const target = filterUpdateTarget(expression.variable, filterRules);
+    const amount = filterExpression(expression.amount, filterRules);
+    const errors = [...target.errors, ...amount.errors];
+
+    if (!target.value || amount.value.length === 0) {
+        return { value: [], errors };
+    }
+    if (!isExpression(amount.value[0])) return { value: [], errors };
+
+    return {
+        value: [
+            {
+                ...expression,
+                variable: target.value,
+                amount: amount.value[0],
+            },
+        ],
+        errors,
+    };
+}
+
+function filterAssignmentExpression(
+    expression: Extract<Expression, { kind: "AssignmentExpression" }>,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const target = filterForDestructuringTarget(
+        expression.target,
+        false,
+        filterRules,
+    );
+    const value = filterExpression(expression.value, filterRules);
+    const errors = [...target.errors, ...value.errors];
+
+    if (target.value === null || value.value.length === 0) {
+        return { value: [], errors };
+    }
+    if (!isExpression(value.value[0])) return { value: [], errors };
+
+    return {
+        value: [{ ...expression, target: target.value, value: value.value[0] }],
+        errors,
+    };
+}
+
+function filterArrowFunctionExpression(
+    expression: Extract<Expression, { kind: "ArrowFunctionExpression" }>,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    if (Array.isArray(expression.body)) {
+        const body = filterAsts(expression.body, filterRules);
+        if (!body.value.every(isAst)) return { value: [], errors: body.errors };
+
+        return {
+            value: [{ ...expression, body: body.value }],
+            errors: body.errors,
+        };
+    }
+
+    const body = filterExpression(expression.body, filterRules);
+    if (body.value.length === 0 || !isExpression(body.value[0])) {
+        return { value: [], errors: [...body.errors] };
+    }
+
+    return {
+        value: [{ ...expression, body: body.value[0] }],
+        errors: body.errors,
+    };
+}
+
+function filterConditionalExpression(
+    expression: Extract<Expression, { kind: "ConditionalExpression" }>,
+    filterRules: FilterRule<JsNode>[],
+): FilterResult<JsNode[], JsNode> {
+    const condition = filterExpression(expression.condition, filterRules);
+    const whenTrue = filterExpression(expression.whenTrue, filterRules);
+    const whenFalse = filterExpression(expression.whenFalse, filterRules);
+    const errors = [
+        ...condition.errors,
+        ...whenTrue.errors,
+        ...whenFalse.errors,
+    ];
+
+    if (
+        condition.value.length === 0 ||
+        whenTrue.value.length === 0 ||
+        whenFalse.value.length === 0
+    ) {
+        return { value: [], errors };
+    }
+
+    if (
+        !isExpression(condition.value[0]) ||
+        !isExpression(whenTrue.value[0]) ||
+        !isExpression(whenFalse.value[0])
+    ) {
+        return { value: [], errors };
+    }
+
+    return {
+        value: [
+            {
+                ...expression,
+                condition: condition.value[0],
+                whenTrue: whenTrue.value[0],
+                whenFalse: whenFalse.value[0],
+            },
+        ],
+        errors,
+    };
+}
+
 /**
  * any child branch or leaf that fails `shouldKeep` will cause the entire branch to be removed
  */
@@ -796,10 +978,14 @@ export function filterExpression(
     }
 
     switch (expression.kind) {
-        case "NumberExpression": {
-            return { value: [expression], errors: [] };
-        }
-        case "StringExpression": {
+        case "NumberExpression":
+        case "StringExpression":
+        case "NullExpression":
+        case "RegexExpression":
+        case "ThisExpression":
+        case "SuperExpression":
+        case "BooleanExpression":
+        case "NameLookupExpression": {
             return { value: [expression], errors: [] };
         }
         case "ArrayExpression": {
@@ -818,31 +1004,8 @@ export function filterExpression(
 
             return { value: [{ ...expression, elements }], errors };
         }
-        case "ObjectExpression": {
-            const properties: [string, Expression][] = [];
-            const errors: FilterError<JsNode>[] = [];
-
-            Object.entries(expression.properties).forEach(([key, value]) => {
-                const filtered = filterExpression(value, filterRules);
-                if (
-                    filtered.value.length > 0 &&
-                    isExpression(filtered.value[0])
-                ) {
-                    properties.push([key, filtered.value[0]]);
-                }
-                errors.push(...filtered.errors);
-            });
-
-            return {
-                value: [
-                    {
-                        ...expression,
-                        properties: Object.fromEntries(properties),
-                    },
-                ],
-                errors,
-            };
-        }
+        case "ObjectExpression":
+            return filterObjectExpression(expression, filterRules);
         case "EqualityExpression":
         case "InequalityExpression":
         case "LessThanExpression":
@@ -856,44 +1019,22 @@ export function filterExpression(
         case "BitwiseExpression":
         case "MoreThanExpression":
         case "LessThanOrEqualExpression":
-        case "MoreThanOrEqualExpression": {
-            const left = filterExpression(expression.left, filterRules);
-            const right = filterExpression(expression.right, filterRules);
-            if (
-                left.value.length === 0 ||
-                right.value.length === 0 ||
-                !isExpression(left.value[0]) ||
-                !isExpression(right.value[0])
-            ) {
-                return {
-                    value: [],
-                    errors: [...left.errors, ...right.errors],
-                };
-            }
-            const exp = {
-                ...expression,
-                left: left.value[0],
-                right: right.value[0],
-            };
-            return { value: [exp], errors: [...left.errors, ...right.errors] };
-        }
+        case "MoreThanOrEqualExpression":
+        case "AdditionExpression":
+        case "SubtractionExpression":
+        case "MultiplicationExpression":
+        case "DivisionExpression":
+        case "AndExpression":
+        case "OrExpression":
+            return filterBinaryExpression(expression, filterRules);
         case "IncrementExpression":
         case "DecrementExpression":
         case "PrefixIncrementExpression":
-        case "PrefixDecrementExpression": {
-            return { value: [expression], errors: [] };
-        }
+        case "PrefixDecrementExpression":
+            return filterUpdateExpression(expression, filterRules);
         case "IncreaseExpression":
-        case "DecreaseExpression": {
-            const amount = filterExpression(expression.amount, filterRules);
-            if (amount.value.length === 0 || !isExpression(amount.value[0])) {
-                return { value: [], errors: [...amount.errors] };
-            }
-            return {
-                value: [{ ...expression, amount: amount.value[0] }],
-                errors: [...amount.errors],
-            };
-        }
+        case "DecreaseExpression":
+            return filterCompoundUpdateExpression(expression, filterRules);
         case "NegationExpression":
         case "UnaryExpression":
         case "ParenthesizedExpression":
@@ -908,61 +1049,10 @@ export function filterExpression(
                 errors: [...value.errors],
             };
         }
-        case "AssignmentExpression": {
-            const target = filterForDestructuringTarget(
-                expression.target,
-                false,
-                filterRules,
-            );
-            const value = filterExpression(expression.value, filterRules);
-            if (
-                target.value === null ||
-                value.value.length === 0 ||
-                !isExpression(value.value[0])
-            ) {
-                return {
-                    value: [],
-                    errors: [...target.errors, ...value.errors],
-                };
-            }
-
-            return {
-                value: [
-                    {
-                        ...expression,
-                        target: target.value,
-                        value: value.value[0],
-                    },
-                ],
-                errors: [...target.errors, ...value.errors],
-            };
-        }
-        case "ArrowFunctionExpression": {
-            if (Array.isArray(expression.body)) {
-                const body = filterAsts(expression.body, filterRules);
-
-                if (!body.value.every(isAst)) {
-                    return {
-                        value: [],
-                        errors: body.errors,
-                    };
-                }
-                return {
-                    value: [{ ...expression, body: body.value }],
-                    errors: body.errors,
-                };
-            }
-
-            const body = filterExpression(expression.body, filterRules);
-            if (body.value.length === 0 || !isExpression(body.value[0])) {
-                return { value: [], errors: [...body.errors] };
-            }
-
-            return {
-                value: [{ ...expression, body: body.value[0] }],
-                errors: body.errors,
-            };
-        }
+        case "AssignmentExpression":
+            return filterAssignmentExpression(expression, filterRules);
+        case "ArrowFunctionExpression":
+            return filterArrowFunctionExpression(expression, filterRules);
         case "ClassExpression":
             return filterClass(expression, filterRules);
         case "FunctionExpression":
@@ -977,16 +1067,6 @@ export function filterExpression(
                 value: [{ ...expression, body: body.value }],
                 errors: body.errors,
             };
-        }
-        case "NullExpression":
-        case "RegexExpression": {
-            return { value: [expression], errors: [] };
-        }
-        case "ThisExpression": {
-            return { value: [expression], errors: [] };
-        }
-        case "SuperExpression": {
-            return { value: [expression], errors: [] };
         }
         case "ComputedPropertyExpression": {
             const key = filterExpression(expression.key, filterRules);
@@ -1012,44 +1092,8 @@ export function filterExpression(
                 errors,
             };
         }
-        case "ConditionalExpression": {
-            const condition = filterExpression(
-                expression.condition,
-                filterRules,
-            );
-            const whenTrue = filterExpression(expression.whenTrue, filterRules);
-            const whenFalse = filterExpression(
-                expression.whenFalse,
-                filterRules,
-            );
-            const errors = [
-                ...condition.errors,
-                ...whenTrue.errors,
-                ...whenFalse.errors,
-            ];
-            if (
-                condition.value.length === 0 ||
-                whenTrue.value.length === 0 ||
-                whenFalse.value.length === 0 ||
-                !isExpression(condition.value[0]) ||
-                !isExpression(whenTrue.value[0]) ||
-                !isExpression(whenFalse.value[0])
-            ) {
-                return { value: [], errors };
-            }
-
-            return {
-                value: [
-                    {
-                        ...expression,
-                        condition: condition.value[0],
-                        whenTrue: whenTrue.value[0],
-                        whenFalse: whenFalse.value[0],
-                    },
-                ],
-                errors,
-            };
-        }
+        case "ConditionalExpression":
+            return filterConditionalExpression(expression, filterRules);
         case "AwaitExpression":
         case "YieldExpression": {
             if (expression.value === null) {
@@ -1105,9 +1149,6 @@ export function filterExpression(
                 value: [{ ...expression, source: source.value[0] }],
                 errors: source.errors,
             };
-        }
-        case "BooleanExpression": {
-            return { value: [expression], errors: [] };
         }
         case "StringLiteralExpression": {
             const values = [];
@@ -1176,9 +1217,6 @@ export function filterExpression(
                 errors.push(...filtered.errors);
             }
             return { value: [{ ...expression, arguments: args }], errors };
-        }
-        case "NameLookupExpression": {
-            return { value: [expression], errors: [] };
         }
         case "ObjectPropertyExpression": {
             const object = filterExpression(expression.object, filterRules);
@@ -1262,36 +1300,6 @@ export function filterExpression(
                 errors: [...array.errors, ...index.errors],
             };
         }
-        case "AdditionExpression":
-        case "SubtractionExpression":
-        case "MultiplicationExpression":
-        case "DivisionExpression":
-        case "AndExpression":
-        case "OrExpression": {
-            const left = filterExpression(expression.left, filterRules);
-            const right = filterExpression(expression.right, filterRules);
-            if (
-                left.value.length === 0 ||
-                right.value.length === 0 ||
-                !isExpression(left.value[0]) ||
-                !isExpression(right.value[0])
-            ) {
-                return {
-                    value: [],
-                    errors: [...left.errors, ...right.errors],
-                };
-            }
-            return {
-                value: [
-                    {
-                        ...expression,
-                        left: left.value[0],
-                        right: right.value[0],
-                    },
-                ],
-                errors: [...left.errors, ...right.errors],
-            };
-        }
     }
 }
 
@@ -1301,7 +1309,8 @@ function filterNode(
 ): FilterResult<JsNode[], JsNode> {
     if (isExpression(node)) {
         return filterExpression(node, filterRules);
-    } else if (isAst(node)) {
+    }
+    if (isAst(node)) {
         return filterAst(node, filterRules);
     }
     return { value: [], errors: [] };
@@ -1311,15 +1320,16 @@ export function filterProgram(
     program: Program,
     filterRules: FilterRule<JsNode>[],
 ): FilterResult<Program, JsNode> {
-    const filteredStatements = program.map((node) =>
-        filterNode(node, filterRules),
-    );
+    const values: Program = [];
+    const errors: FilterError<JsNode>[] = [];
 
-    const values = filteredStatements.flatMap((result) => result.value);
-    const errors = filteredStatements.flatMap((result) => result.errors);
-    const program_: Program = values;
+    for (const node of program) {
+        const filtered = filterNode(node, filterRules);
+        values.push(...filtered.value);
+        errors.push(...filtered.errors);
+    }
 
-    return { value: program_, errors };
+    return { value: values, errors };
 }
 export function getRootObjectName(expression: Expression): string | null {
     switch (expression.kind) {

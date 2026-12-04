@@ -11,6 +11,7 @@ import {
     isExpression,
     isForArrayHole,
     isForDestructuringPattern,
+    type AssignmentTarget,
     type Ast,
     type ClassDeclaration,
     type ClassExpression,
@@ -189,6 +190,15 @@ function generateForDestructuringTarget(
     return generateExpression(target);
 }
 
+function generateUpdateTarget(
+    target: string | AssignmentTarget,
+    level = 0,
+): string {
+    return typeof target === "string"
+        ? target
+        : generateExpression(target, level);
+}
+
 function generateAssignmentExpression(
     expression: Extract<Expression, { kind: "AssignmentExpression" }>,
     level: number,
@@ -335,7 +345,9 @@ function shouldMultilineArray(
 function generateExpressionContent(expression: Expression, level = 0): string {
     switch (expression.kind) {
         case "NumberExpression":
-            return `${expression.value}`;
+            return Object.is(expression.value, -0)
+                ? "-0"
+                : `${expression.value}`;
         case "StringExpression":
             return escapeScriptEndTag(JSON.stringify(expression.value));
         case "ArrayExpression": {
@@ -431,22 +443,22 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             return `${generateExpression(expression.left, level)} >= ${generateExpression(expression.right, level)}`;
         }
         case "IncrementExpression": {
-            return `${expression.variable}++`;
+            return `${generateUpdateTarget(expression.variable, level)}++`;
         }
         case "DecrementExpression": {
-            return `${expression.variable}--`;
+            return `${generateUpdateTarget(expression.variable, level)}--`;
         }
         case "IncreaseExpression": {
-            return `${expression.variable} += ${generateExpression(expression.amount, level)}`;
+            return `${generateUpdateTarget(expression.variable, level)} += ${generateExpression(expression.amount, level)}`;
         }
         case "DecreaseExpression": {
-            return `${expression.variable} -= ${generateExpression(expression.amount, level)}`;
+            return `${generateUpdateTarget(expression.variable, level)} -= ${generateExpression(expression.amount, level)}`;
         }
         case "PrefixIncrementExpression": {
-            return `++${expression.variable}`;
+            return `++${generateUpdateTarget(expression.variable, level)}`;
         }
         case "PrefixDecrementExpression": {
-            return `--${expression.variable}`;
+            return `--${generateUpdateTarget(expression.variable, level)}`;
         }
         case "LooseEqualityExpression": {
             return `${generateExpression(expression.left, level)} == ${generateExpression(expression.right, level)}`;
@@ -922,16 +934,14 @@ function generateAstContent(ast: Ast, level: number): string {
             ) {
                 const expression = ast.expressions[0];
                 const amount = generateExpression(expression.amount);
-                const line = `${expression.variable} += ${amount};`;
+                const variable = generateUpdateTarget(expression.variable);
+                const line = `${variable} += ${amount};`;
 
                 if (
                     line.length > 90 ||
                     additionExpressionTermCount(expression.amount) >= 4
                 ) {
-                    return indent(
-                        level,
-                        `${expression.variable} +=\n    ${amount};`,
-                    );
+                    return indent(level, `${variable} +=\n    ${amount};`);
                 }
             }
 

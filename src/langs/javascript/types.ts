@@ -160,23 +160,23 @@ export type MoreThanOrEqualExpression = {
 
 export type IncrementExpression = {
     kind: "IncrementExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
 };
 
 export type DecrementExpression = {
     kind: "DecrementExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
 };
 
 export type IncreaseExpression = {
     kind: "IncreaseExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
     amount: Expression;
 };
 
 export type DecreaseExpression = {
     kind: "DecreaseExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
     amount: Expression;
 };
 
@@ -187,12 +187,12 @@ export type NegationExpression = {
 
 export type PrefixIncrementExpression = {
     kind: "PrefixIncrementExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
 };
 
 export type PrefixDecrementExpression = {
     kind: "PrefixDecrementExpression";
-    variable: string;
+    variable: string | AssignmentTarget;
 };
 
 export type LooseEqualityExpression = {
@@ -229,7 +229,20 @@ export type AssignmentTarget =
 
 export type AssignmentExpression = {
     kind: "AssignmentExpression";
-    operator?: "&&=" | "||=" | "??=" | "&=" | "|=" | "^=";
+    operator?:
+        | "&&="
+        | "||="
+        | "??="
+        | "&="
+        | "|="
+        | "^="
+        | "*="
+        | "/="
+        | "%="
+        | "**="
+        | "<<="
+        | ">>="
+        | ">>>=";
     target: ForDestructuringTarget;
     value: Expression;
 };

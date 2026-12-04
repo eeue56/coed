@@ -1915,17 +1915,21 @@ function assignmentTarget(expr: Expression): AssignmentTarget {
     fail("Expected an assignment target");
 }
 
-function assignmentTargetToString(expr: Expression): string {
+function assignmentTargetToString(expr: Expression): string | undefined {
+    if (expr.typeScriptTypes?.length) return undefined;
     if (expr.kind === "NameLookupExpression") return expr.name;
     if (expr.kind === "ThisExpression") return "this";
     if (
         expr.kind === "ObjectPropertyExpression" &&
         expr.property.kind === "NameLookupExpression"
     ) {
-        return `${assignmentTargetToString(expr.object)}.${expr.property.name}`;
+        const object = assignmentTargetToString(expr.object);
+        if (object !== undefined) return `${object}.${expr.property.name}`;
     }
     if (expr.kind === "ArrayAccessExpression") {
         const array = assignmentTargetToString(expr.array);
+        if (array === undefined) return undefined;
+        if (expr.index.typeScriptTypes?.length) return undefined;
         if (expr.index.kind === "NumberExpression") {
             return `${array}[${expr.index.value}]`;
         }
@@ -1933,7 +1937,12 @@ function assignmentTargetToString(expr: Expression): string {
             return `${array}[${expr.index.name}]`;
         }
     }
-    fail("Expected a valid += or -= assignment target");
+    return undefined;
+}
+
+function updateTarget(expr: Expression): string | AssignmentTarget {
+    const target = assignmentTarget(expr);
+    return assignmentTargetToString(target) ?? target;
 }
 
 function convertPropertyName(name: ts.PropertyName): Expression {
@@ -2016,6 +2025,13 @@ const ASSIGNMENT_OPERATOR_MAP: Partial<
     [ts.SyntaxKind.AmpersandEqualsToken]: "&=",
     [ts.SyntaxKind.BarEqualsToken]: "|=",
     [ts.SyntaxKind.CaretEqualsToken]: "^=",
+    [ts.SyntaxKind.AsteriskEqualsToken]: "*=",
+    [ts.SyntaxKind.SlashEqualsToken]: "/=",
+    [ts.SyntaxKind.PercentEqualsToken]: "%=",
+    [ts.SyntaxKind.AsteriskAsteriskEqualsToken]: "**=",
+    [ts.SyntaxKind.LessThanLessThanEqualsToken]: "<<=",
+    [ts.SyntaxKind.GreaterThanGreaterThanEqualsToken]: ">>=",
+    [ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken]: ">>>=",
 };
 
 function preserveAssignmentValueParentheses(
@@ -2053,7 +2069,11 @@ function convertAssignmentExpression(
     const value = convertExpression(node.right, ctx);
 
     if (operator === undefined) {
-        return { kind: "AssignmentExpression", target, value };
+        return {
+            kind: "AssignmentExpression",
+            target,
+            value: preserveAssignmentValueParentheses(node.right, value),
+        };
     }
 
     return {
@@ -2080,10 +2100,11 @@ function convertBinary(node: ts.BinaryExpression, ctx: Ctx): Expression {
         operator === ts.SyntaxKind.PlusEqualsToken ||
         operator === ts.SyntaxKind.MinusEqualsToken
     ) {
-        const variable = assignmentTargetToString(
-            convertExpression(node.left, ctx),
+        const variable = updateTarget(convertExpression(node.left, ctx));
+        const amount = preserveAssignmentValueParentheses(
+            node.right,
+            convertExpression(node.right, ctx),
         );
-        const amount = convertExpression(node.right, ctx);
         return operator === ts.SyntaxKind.PlusEqualsToken
             ? { kind: "IncreaseExpression", variable, amount }
             : { kind: "DecreaseExpression", variable, amount };
@@ -2198,8 +2219,6 @@ function convertOperand(
     if (!ts.isParenthesizedExpression(node)) return value;
 
     const child = precedence(value);
-    if (child === 99) return value;
-
     const isLogical = (kind: Expression["kind"]) =>
         kind === "OrExpression" || kind === "AndExpression";
     const mixesNullish =
@@ -2209,9 +2228,26 @@ function convertOperand(
             isLogical(parent.kind));
     const isExponent =
         parent.kind === "BitwiseExpression" && parent.operator === "**";
+    if (
+        child === 99 &&
+        !(
+            isExponent &&
+            !isRight &&
+            value.kind === "NumberExpression" &&
+            (value.value < 0 || Object.is(value.value, -0))
+        )
+    )
+        return value;
     const parentRank = precedence(parent);
     const needsParentheses =
         mixesNullish ||
+        (isExponent &&
+            !isRight &&
+            (value.kind === "UnaryExpression" ||
+                value.kind === "NegationExpression" ||
+                value.kind === "AwaitExpression" ||
+                (value.kind === "NumberExpression" &&
+                    (value.value < 0 || Object.is(value.value, -0))))) ||
         child < parentRank ||
         (child === parentRank && (isRight || isExponent));
 
@@ -2392,9 +2428,7 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
             node.operator === ts.SyntaxKind.PlusPlusToken ||
             node.operator === ts.SyntaxKind.MinusMinusToken
         ) {
-            const variable = assignmentTargetToString(
-                convertExpression(node.operand, ctx),
-            );
+            const variable = updateTarget(convertExpression(node.operand, ctx));
             return node.operator === ts.SyntaxKind.PlusPlusToken
                 ? { kind: "PrefixIncrementExpression", variable }
                 : { kind: "PrefixDecrementExpression", variable };
@@ -2418,7 +2452,10 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
             const nestsSign =
                 operand.kind === "UnaryExpression" ||
                 operand.kind === "PrefixIncrementExpression" ||
-                operand.kind === "PrefixDecrementExpression";
+                operand.kind === "PrefixDecrementExpression" ||
+                (node.operator === ts.SyntaxKind.MinusToken &&
+                    operand.kind === "NumberExpression" &&
+                    (operand.value < 0 || Object.is(operand.value, -0)));
             return {
                 kind: "UnaryExpression",
                 operator,
@@ -2447,9 +2484,7 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     }
 
     if (ts.isPostfixUnaryExpression(node)) {
-        const variable = assignmentTargetToString(
-            convertExpression(node.operand, ctx),
-        );
+        const variable = updateTarget(convertExpression(node.operand, ctx));
         return node.operator === ts.SyntaxKind.PlusPlusToken
             ? { kind: "IncrementExpression", variable }
             : { kind: "DecrementExpression", variable };
@@ -2638,11 +2673,21 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     }
 
     if (ts.isConditionalExpression(node)) {
+        const condition = convertExpression(node.condition, ctx);
         return {
             kind: "ConditionalExpression",
-            condition: convertExpression(node.condition, ctx),
-            whenTrue: convertExpression(node.whenTrue, ctx),
-            whenFalse: convertExpression(node.whenFalse, ctx),
+            condition:
+                precedence(condition) === 0
+                    ? { kind: "ParenthesizedExpression", value: condition }
+                    : condition,
+            whenTrue: preserveAssignmentValueParentheses(
+                node.whenTrue,
+                convertExpression(node.whenTrue, ctx),
+            ),
+            whenFalse: preserveAssignmentValueParentheses(
+                node.whenFalse,
+                convertExpression(node.whenFalse, ctx),
+            ),
         };
     }
 
