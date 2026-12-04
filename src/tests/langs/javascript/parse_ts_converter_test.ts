@@ -54,6 +54,43 @@ export function testStandaloneBlocksPreserveScopeAndControlFlow() {
     assert.doesNotMatch(generateProgram(typed), /: number/);
 }
 
+export function testLabeledStatementsPreserveControlFlow() {
+    const source = `
+        let total = 0;
+        outer: for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                if (j === 1) continue outer;
+                total++;
+            }
+        }
+        done: {
+            total += 10;
+            break done;
+            total += 100;
+        }
+        scope: { const scoped = 2; }
+        switchLabel: {
+            switch (1) {
+                case 1: break switchLabel;
+                default: total += 1000;
+            }
+            total += 1000;
+        }
+        total;
+    `;
+    const program = expectOk(parse(source));
+    assert.strictEqual(program[1].kind, "LabeledStatement");
+    assert.strictEqual(program[3].kind, "LabeledStatement");
+    if (program[3].kind === "LabeledStatement") {
+        assert.strictEqual(program[3].body[0].kind, "BlockStatement");
+    }
+    assert.strictEqual(program[4].kind, "LabeledStatement");
+    const generated = generateProgram(program);
+    assert.strictEqual(runInNewContext(generated), runInNewContext(source));
+    assert.strictEqual(runInNewContext(generated), 13);
+    expectOk(parse(generated));
+}
+
 export function testStandaloneBlocksAreFilteredAndInspectedRecursively() {
     const program = expectOk(parse("{ { effect(); } }"));
     assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");

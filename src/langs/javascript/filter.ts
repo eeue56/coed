@@ -575,6 +575,16 @@ function filterAst(
                 errors: body.errors,
             };
         }
+        case "LabeledStatement": {
+            const body = filterAsts(ast.body, filterRules);
+            if (!body.value.every(isAst)) {
+                return { value: [], errors: body.errors };
+            }
+            return {
+                value: [{ ...ast, body: body.value }],
+                errors: body.errors,
+            };
+        }
         case "ClassDeclaration": {
             return filterClass(ast, filterRules);
         }

@@ -730,6 +730,7 @@ function inspectNodeMembers(
         case "ConstStatement":
             return inspectNode(node.value, bindings, functions, activeNodes);
         case "BlockStatement":
+        case "LabeledStatement":
             return inspectNodes(node.body, bindings, functions, activeNodes);
         case "IfStatement": {
             let purity = combinePurity(

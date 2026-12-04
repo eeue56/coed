@@ -58,6 +58,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `return;` (only inside function bodies)
     - `break;` (only inside `for` loop bodies)
     - `continue;` (only inside `for` loop bodies)
+    - `label: statement`, with labeled `break label;` and labeled loop `continue label;`
 
 ### Supported expressions
 

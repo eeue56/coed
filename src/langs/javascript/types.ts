@@ -561,6 +561,12 @@ export type BlockStatement = {
     body: Ast[];
 };
 
+export type LabeledStatement = {
+    kind: "LabeledStatement";
+    label: string;
+    body: Ast[];
+};
+
 export type IfStatement = {
     kind: "IfStatement";
     condition: Expression;
@@ -734,10 +740,12 @@ export type ReturnStatement = {
 
 export type ContinueStatement = {
     kind: "ContinueStatement";
+    label?: string;
 };
 
 export type BreakStatement = {
     kind: "BreakStatement";
+    label?: string;
 };
 
 export type ThrowStatement = {
@@ -826,6 +834,7 @@ export type Ast = (
     | LetStatement
     | LetListStatement
     | BlockStatement
+    | LabeledStatement
     | IfStatement
     | ForLoop
     | DoWhileLoop
@@ -941,6 +950,7 @@ export function isAst(node: unknown): node is Ast {
         case "LetListStatement":
         case "ConstStatement":
         case "BlockStatement":
+        case "LabeledStatement":
         case "IfStatement":
         case "ClassicForLoop":
         case "ForInOfLoop":

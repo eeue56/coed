@@ -28,6 +28,7 @@ import type {
     FunctionDeclaration,
     IfStatement,
     InterfaceDeclaration,
+    LabeledStatement,
     LetListStatement,
     LetStatement,
     ObjectPropertyExpression,
@@ -53,6 +54,7 @@ type Ctx = {
     inferTypes: boolean;
     insideFunction: boolean;
     insideForLoop: boolean;
+    labels: Map<string, boolean>;
     whileCounter: { value: number };
     preserveUndefined?: boolean;
 };
@@ -68,12 +70,18 @@ function rootCtx(
         inferTypes,
         insideFunction: false,
         insideForLoop: false,
+        labels: new Map(),
         whileCounter: { value: 0 },
     };
 }
 
 function withFunction(ctx: Ctx): Ctx {
-    return { ...ctx, insideFunction: true, insideForLoop: false };
+    return {
+        ...ctx,
+        insideFunction: true,
+        insideForLoop: false,
+        labels: new Map(),
+    };
 }
 
 function withLoop(ctx: Ctx): Ctx {
@@ -1497,6 +1505,42 @@ function convertFunctionDeclaration(
     };
 }
 
+function isIterationStatement(node: ts.Statement): boolean {
+    if (ts.isLabeledStatement(node)) {
+        return isIterationStatement(node.statement);
+    }
+    return (
+        ts.isDoStatement(node) ||
+        ts.isForInStatement(node) ||
+        ts.isForOfStatement(node) ||
+        ts.isForStatement(node) ||
+        ts.isWhileStatement(node)
+    );
+}
+
+function convertLabeledStatement(
+    node: ts.LabeledStatement,
+    ctx: Ctx,
+): LabeledStatement {
+    const labels = new Map(ctx.labels);
+    labels.set(node.label.text, isIterationStatement(node.statement));
+    return {
+        kind: "LabeledStatement",
+        label: node.label.text,
+        body: ts.isBlock(node.statement)
+            ? [
+                  {
+                      kind: "BlockStatement",
+                      body: convertStatements(node.statement.statements, {
+                          ...ctx,
+                          labels,
+                      }),
+                  },
+              ]
+            : convertBlockOrSingle(node.statement, { ...ctx, labels }),
+    };
+}
+
 // A `break` only counts as a jump when it leaves the enclosing switch being converted.
 function endsWithJump(
     statements: readonly ts.Statement[],
@@ -1525,7 +1569,7 @@ function endsWithJump(
         );
     }
     return (
-        (breakCounts && ts.isBreakStatement(last)) ||
+        (breakCounts && ts.isBreakStatement(last) && !last.label) ||
         ts.isReturnStatement(last) ||
         ts.isThrowStatement(last) ||
         ts.isContinueStatement(last)
@@ -1577,9 +1621,11 @@ function convertSwitch(node: ts.SwitchStatement, ctx: Ctx): Ast[] {
         ) {
             statements = [...statements, ...rawGroups[next].statements];
         }
-        const body = ts.isBreakStatement(statements[statements.length - 1])
-            ? statements.slice(0, -1)
-            : statements;
+        const last = statements[statements.length - 1];
+        const body =
+            last && ts.isBreakStatement(last) && !last.label
+                ? statements.slice(0, -1)
+                : statements;
         return { ...group, statements: body };
     });
 
@@ -1629,6 +1675,7 @@ function convertStatement(node: ts.Statement, ctx: Ctx): Ast | Ast[] | null {
             body: convertStatements(node.statements, ctx),
         };
     }
+    if (ts.isLabeledStatement(node)) return convertLabeledStatement(node, ctx);
     if (ts.isVariableStatement(node) && hasDestructuringBinding(node)) {
         return convertDestructuringVariableStatement(node, ctx, false);
     }
@@ -1663,15 +1710,25 @@ function convertStatement(node: ts.Statement, ctx: Ctx): Ast | Ast[] | null {
     }
 
     if (ts.isBreakStatement(node)) {
-        if (!ctx.insideForLoop)
+        if (node.label ? !ctx.labels.has(node.label.text) : !ctx.insideForLoop)
             fail("`break` is only allowed inside a loop body.");
-        return { kind: "BreakStatement" };
+        return {
+            kind: "BreakStatement",
+            ...(node.label ? { label: node.label.text } : {}),
+        };
     }
 
     if (ts.isContinueStatement(node)) {
-        if (!ctx.insideForLoop)
+        if (
+            node.label
+                ? ctx.labels.get(node.label.text) !== true
+                : !ctx.insideForLoop
+        )
             fail("`continue` is only allowed inside a loop body.");
-        return { kind: "ContinueStatement" };
+        return {
+            kind: "ContinueStatement",
+            ...(node.label ? { label: node.label.text } : {}),
+        };
     }
 
     if (ts.isThrowStatement(node)) {

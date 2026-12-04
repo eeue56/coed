@@ -704,6 +704,13 @@ function generateAstContent(ast: Ast, level: number): string {
         case "BlockStatement": {
             return indent(level, generateBlock(ast.body, 0));
         }
+        case "LabeledStatement": {
+            const body =
+                ast.body.length === 1
+                    ? generateAST(ast.body[0], 0)
+                    : generateBlock(ast.body, 0);
+            return indent(level, `${ast.label}: ${body}`);
+        }
         case "IfStatement": {
             if (
                 !ast.elseBranch &&
@@ -860,10 +867,13 @@ function generateAstContent(ast: Ast, level: number): string {
             return indent(level, `return ${generateExpression(ast.value)};`);
         }
         case "ContinueStatement": {
-            return indent(level, `continue;`);
+            return indent(
+                level,
+                `continue${ast.label ? ` ${ast.label}` : ""};`,
+            );
         }
         case "BreakStatement": {
-            return indent(level, `break;`);
+            return indent(level, `break${ast.label ? ` ${ast.label}` : ""};`);
         }
         case "ThrowStatement": {
             return indent(level, `throw ${generateExpression(ast.value)};`);

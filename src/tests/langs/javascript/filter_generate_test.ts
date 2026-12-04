@@ -147,6 +147,7 @@ function sanitizeAst(ast: Ast, filterRule: FilterRule<JsNode>): JsNode | null {
             };
         }
         case "BlockStatement":
+        case "LabeledStatement":
         case "FunctionDeclaration": {
             return {
                 ...ast,
