@@ -14,6 +14,7 @@ import type {
     ClassicForLoopInit,
     ConstStatement,
     DecoratedDeclaration,
+    DestructuringDeclaration,
     EnumDeclaration,
     ExportDeclarationStatement,
     Expression,
@@ -299,15 +300,43 @@ function appendVariableDeclaration(
     declarations.push(createExportDeclaration(declaration));
 }
 
-// Desugars `[a, b]`/`{ a, b }` patterns into one declaration per bound name.
+function hasObjectRestElement(
+    pattern: ts.ArrayBindingPattern | ts.ObjectBindingPattern,
+): boolean {
+    return pattern.elements.some((element) => {
+        if (ts.isOmittedExpression(element)) return false;
+        if (element.dotDotDotToken && ts.isObjectBindingPattern(pattern)) {
+            return true;
+        }
+        return (
+            !ts.isIdentifier(element.name) &&
+            hasObjectRestElement(element.name)
+        );
+    });
+}
+
+// Desugars simple patterns into one declaration per bound name.
 function bindingPatternStatements(
     pattern: ts.ArrayBindingPattern | ts.ObjectBindingPattern,
     source: ChainableExpression,
-    declarationKind: "let" | "const",
+    declarationKind: "let" | "const" | "var",
     ctx: Ctx,
     shouldExport: boolean,
 ): Ast[] {
     const out: Ast[] = [];
+    if (hasObjectRestElement(pattern)) {
+        const declaration: DestructuringDeclaration = {
+            kind: "DestructuringDeclaration",
+            declarationKind,
+            pattern: convertForBindingPattern(pattern, ctx),
+            value: source,
+        };
+        appendVariableDeclaration(out, declaration, shouldExport);
+        return out;
+    }
+
+    const simpleDeclarationKind =
+        declarationKind === "var" ? "let" : declarationKind;
     const elements: readonly ts.ArrayBindingElement[] = pattern.elements;
     elements.forEach((element, index) => {
         if (ts.isOmittedExpression(element)) return;
@@ -358,7 +387,7 @@ function bindingPatternStatements(
                 createVariableBindingDeclaration(
                     nestedPattern.text,
                     value,
-                    declarationKind,
+                    simpleDeclarationKind,
                 ),
                 shouldExport,
             );
@@ -375,7 +404,7 @@ function bindingPatternStatements(
             ...bindingPatternStatements(
                 nestedPattern,
                 nestedSource,
-                declarationKind,
+                simpleDeclarationKind,
                 ctx,
                 shouldExport,
             ),
@@ -461,7 +490,7 @@ function convertParameters(
 
 function convertDestructuringDeclaration(
     declaration: ts.VariableDeclaration,
-    declarationKind: "let" | "const",
+    declarationKind: "let" | "const" | "var",
     ctx: Ctx,
     shouldExport: boolean,
 ): Ast[] {
@@ -514,7 +543,7 @@ function convertUninitializedVariableDeclaration(
 function convertVariableDeclarationInDestructuringList(
     declaration: ts.VariableDeclaration,
     declarationList: ts.VariableDeclarationList,
-    declarationKind: "let" | "const",
+    declarationKind: "let" | "const" | "var",
     ctx: Ctx,
     shouldExport: boolean,
 ): Ast[] {
@@ -554,9 +583,11 @@ function convertDestructuringVariableStatement(
     shouldExport: boolean,
 ): Ast[] {
     const list = node.declarationList;
-    let declarationKind: "let" | "const" = "let";
+    let declarationKind: "let" | "const" | "var" = "let";
     if ((list.flags & ts.NodeFlags.Const) !== 0) {
         declarationKind = "const";
+    } else if ((list.flags & ts.NodeFlags.BlockScoped) === 0) {
+        declarationKind = "var";
     }
 
     const declarations: Ast[] = [];
@@ -1419,6 +1450,7 @@ function createExportDeclaration(declaration: Ast): ExportDeclarationStatement {
         declaration.kind !== "LetStatement" &&
         declaration.kind !== "LetListStatement" &&
         declaration.kind !== "ConstStatement" &&
+        declaration.kind !== "DestructuringDeclaration" &&
         declaration.kind !== "FunctionDeclaration"
     ) {
         fail("Unsupported export declaration.");

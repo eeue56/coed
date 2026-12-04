@@ -517,6 +517,28 @@ function filterAst(
     }
 
     switch (ast.kind) {
+        case "DestructuringDeclaration": {
+            const pattern = filterForDestructuringPattern(
+                ast.pattern,
+                true,
+                filterRules,
+            );
+            const value = filterExpression(ast.value, filterRules);
+            const errors = [...pattern.errors, ...value.errors];
+            if (
+                !pattern.value ||
+                value.value.length === 0 ||
+                !isExpression(value.value[0])
+            ) {
+                return { value: [], errors };
+            }
+            return {
+                value: [
+                    { ...ast, pattern: pattern.value, value: value.value[0] },
+                ],
+                errors,
+            };
+        }
         case "ConstStatement": {
             const expression = filterExpression(ast.value, filterRules);
             if (

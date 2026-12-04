@@ -633,6 +633,13 @@ export type ForDestructuringBinding = {
     pattern: ForDestructuringPattern;
 };
 
+export type DestructuringDeclaration = {
+    kind: "DestructuringDeclaration";
+    declarationKind: "let" | "const" | "var";
+    pattern: ForDestructuringPattern;
+    value: Expression;
+};
+
 export type ClassicForLoopInit = {
     kind: "ForLoopInit";
     declarationKind: "let" | "const";
@@ -794,6 +801,7 @@ export type ExportDeclarationStatement = JsDoc & {
         | LetStatement
         | LetListStatement
         | ConstStatement
+        | DestructuringDeclaration
         | FunctionDeclaration
         | ClassDeclaration
         | InterfaceDeclaration
@@ -853,6 +861,7 @@ export type Ast = (
     | TypeScriptClassMember
     | DecoratedDeclaration
     | ConstStatement
+    | DestructuringDeclaration
     | ReturnStatement
     | ContinueStatement
     | BreakStatement
@@ -957,6 +966,7 @@ export function isAst(node: unknown): node is Ast {
         case "LetStatement":
         case "LetListStatement":
         case "ConstStatement":
+        case "DestructuringDeclaration":
         case "BlockStatement":
         case "LabeledStatement":
         case "IfStatement":
@@ -996,6 +1006,7 @@ export function isDeclaration(
     | LetStatement
     | LetListStatement
     | ConstStatement
+    | DestructuringDeclaration
     | ClassDeclaration
     | InterfaceDeclaration
     | TypeAliasDeclaration
@@ -1007,6 +1018,7 @@ export function isDeclaration(
         kind === "LetStatement" ||
         kind === "LetListStatement" ||
         kind === "ConstStatement" ||
+        kind === "DestructuringDeclaration" ||
         kind === "ClassDeclaration" ||
         kind === "InterfaceDeclaration" ||
         kind === "TypeAliasDeclaration" ||

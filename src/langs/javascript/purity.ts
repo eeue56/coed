@@ -131,6 +131,8 @@ function localNames(
                 for (const name of value.names) {
                     names.add(name);
                 }
+            } else if (value.kind === "DestructuringDeclaration") {
+                addDestructuringLocalNames(value.pattern, names);
             } else if (value.kind === "ForInOfLoop") {
                 addForInOfDeclarationLocalNames(value.init, names);
             }
@@ -477,6 +479,17 @@ function inspectNodeMembers(
                 bindings,
                 functions,
                 activeNodes,
+            );
+        case "DestructuringDeclaration":
+            return combinePurity(
+                inspectNode(node.value, bindings, functions, activeNodes),
+                inspectForDestructuringPattern(
+                    node.pattern,
+                    true,
+                    bindings,
+                    functions,
+                    activeNodes,
+                ),
             );
         case "EnumDeclaration":
         case "TypeScriptClassMember":

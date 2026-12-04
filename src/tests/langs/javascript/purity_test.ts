@@ -41,6 +41,13 @@ export function testLocalMutationIsPure(): void {
     );
 }
 
+export function testObjectRestBindingIsLocalForPurity(): void {
+    assertPurity(
+        "function copy(input) { let { value, ...rest } = input; rest = {}; }",
+        "Pure",
+    );
+}
+
 export function testObjectMutationModifiesInputs(): void {
     assert.strictEqual(
         javascript.checkPurity(

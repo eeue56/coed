@@ -91,6 +91,13 @@ function sanitizeAst(ast: Ast, filterRule: FilterRule<JsNode>): JsNode | null {
             }
             return { ...ast, value: value.value[0] as Expression };
         }
+        case "DestructuringDeclaration": {
+            const value = javascript.filter([filterRule], [ast.value]);
+            if (value.value.length === 0) {
+                return null;
+            }
+            return { ...ast, value: value.value[0] as Expression };
+        }
         case "IfStatement": {
             const condition = javascript.filter([filterRule], [ast.condition]);
             if (condition.value.length === 0) {

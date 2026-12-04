@@ -1023,6 +1023,32 @@ export function testTsParseDestructuringDefaultsRestAndForOf() {
     expectOk(parse("const o = { [k]: 1 };"));
 }
 
+export function testTsParseObjectRestDestructuringRoundTrips() {
+    const sources = [
+        `const { a, nested: { b }, ...rest } = { a: 1, nested: { b: 2 }, c: 3 };
+         a + ":" + b + ":" + rest.c;`,
+        `const pick = ({ a, ...rest }) => { return rest.b; };
+         pick({ a: 1, b: 2 });`,
+        `var { a, ...rest } = { a: 1, b: 2 };
+         a + ":" + rest.b;`,
+    ];
+
+    for (const source of sources) {
+        const generated = generateProgram(expectOk(parse(source)));
+        assert.deepStrictEqual(
+            JSON.stringify(runInNewContext(generated)),
+            JSON.stringify(runInNewContext(source)),
+        );
+        expectOk(parse(generated));
+    }
+
+    const exported = generateProgram(
+        expectOk(parse("export const { value, ...rest } = source;")),
+    );
+    assert.match(exported, /export const \{ value: value, \.\.\.rest \} =/);
+    expectOk(parse(exported));
+}
+
 export function testDestructuringVariableDeclarationsCanBeCombinedAndExported() {
     const source =
         "const head = 0, { value: nested = 3 } = { value: undefined }, [last] = [4], tail = 5; [head, nested, last, tail];";

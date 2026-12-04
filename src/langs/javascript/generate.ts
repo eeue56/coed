@@ -705,6 +705,12 @@ function generateAstContent(ast: Ast, level: number): string {
         case "LetListStatement": {
             return generateVariableDeclarationList(ast, level);
         }
+        case "DestructuringDeclaration": {
+            return indent(
+                level,
+                `${ast.declarationKind} ${generateForDestructuringPattern(ast.pattern)} = ${generateExpression(ast.value)};`,
+            );
+        }
         case "BlockStatement": {
             return indent(level, generateBlock(ast.body, 0));
         }
