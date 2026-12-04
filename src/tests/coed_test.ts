@@ -18,26 +18,34 @@ export function testNonEmptyStringRendering() {
 }
 
 export function testTextAndAttributesAreEscaped() {
-    const tree = coed.div([], [coed.attribute("title", '" onerror="run()')], [
-        coed.text("<img src=x> & hello"),
-    ]);
+    const tree = coed.div(
+        [],
+        [coed.attribute("title", '" onerror="run()')],
+        [coed.text("<img src=x> & hello")],
+    );
     assert.strictEqual(
         coed.flatRender(tree),
         '<div title="&quot; onerror=&quot;run()">&lt;img src=x&gt; &amp; hello</div>',
     );
-    assert.strictEqual(coed.flatRender(coed.script([], [], [coed.text("x < 2;")])),
-        "<script>x < 2;</script>");
+    assert.strictEqual(
+        coed.flatRender(coed.script([], [], [coed.text("x < 2;")])),
+        "<script>x < 2;</script>",
+    );
 }
 
 export function testNamespacedVoidNodesRemainSiblingsWhenRendered() {
-    const tree = svg([], [], [
-        circle([], [coed.attribute("id", "first")]),
-        rect([], [coed.attribute("id", "second")]),
-    ]);
+    const tree = svg(
+        [],
+        [],
+        [
+            circle([], [coed.attribute("id", "first")]),
+            rect([], [coed.attribute("id", "second")]),
+        ],
+    );
 
     for (const rendered of [coed.render(tree), coed.flatRender(tree)]) {
         const parsed = parseFragment(rendered)[0];
-        assert.ok(parsed && parsed.kind === "ns-regular");
+        assert.ok(parsed.kind === "ns-regular");
         assert.deepStrictEqual(
             parsed.children
                 .filter((child) => child.kind === "ns-void")

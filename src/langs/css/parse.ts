@@ -334,6 +334,7 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
     for (let index = 0; index < css.length; index++) {
         const char = css[index];
         const next = css[index + 1];
+        const hasNext = index + 1 < css.length;
         if (comment) {
             buffer.push(char);
             if (char === "*" && next === "/") {
@@ -345,7 +346,7 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
         }
         if (quote) {
             buffer.push(char);
-            if (char === "\\" && next !== undefined) {
+            if (char === "\\" && hasNext) {
                 buffer.push(next);
                 index++;
             } else if (char === quote) {
@@ -364,7 +365,7 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
             buffer.push(char);
             continue;
         }
-        if (char === "\\" && next !== undefined) {
+        if (char === "\\" && hasNext) {
             buffer.push(char, next);
             index++;
             continue;

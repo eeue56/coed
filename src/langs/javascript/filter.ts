@@ -29,11 +29,14 @@ function filterClassicForInit(
     }
 
     const filtered = filterAst(init, filterRules);
+    if (filtered.value.length === 0) {
+        return { value: null, errors: filtered.errors };
+    }
+
     const declaration = filtered.value[0];
     if (
-        !declaration ||
-        (declaration.kind !== "LetStatement" &&
-            declaration.kind !== "ConstStatement")
+        declaration.kind !== "LetStatement" &&
+        declaration.kind !== "ConstStatement"
     ) {
         return { value: null, errors: filtered.errors };
     }
@@ -59,8 +62,12 @@ function filterForLoopInit(
 
         const filtered = filterExpression(declaration.value, filterRules);
         errors.push(...filtered.errors);
+        if (filtered.value.length === 0) {
+            return { value: null, errors };
+        }
+
         const value = filtered.value[0];
-        if (!value || !isExpression(value)) {
+        if (!isExpression(value)) {
             return { value: null, errors };
         }
 
@@ -85,16 +92,18 @@ function filterClassicForLoop(
         ...body.errors,
     ];
 
-    const conditionValue = condition.value[0];
-    const incrementValue = increment.value[0];
     if (
         !init.value ||
-        !conditionValue ||
-        !isExpression(conditionValue) ||
-        !incrementValue ||
-        !isExpression(incrementValue) ||
+        condition.value.length === 0 ||
+        increment.value.length === 0 ||
         !body.value.every(isAst)
     ) {
+        return { value: [], errors };
+    }
+
+    const conditionValue = condition.value[0];
+    const incrementValue = increment.value[0];
+    if (!isExpression(conditionValue) || !isExpression(incrementValue)) {
         return { value: [], errors };
     }
 

@@ -27,8 +27,10 @@ function sanitizeForLoopInit(
 ): ClassicForLoop["init"] | null {
     if (init.kind !== "ForLoopInit") {
         const filtered = javascript.filter([filterRule], [init.value]);
+        if (filtered.value.length === 0) return null;
+
         const value = filtered.value[0];
-        if (!value || !isExpression(value)) return null;
+        if (!isExpression(value)) return null;
         return { ...init, value };
     }
 
@@ -40,8 +42,10 @@ function sanitizeForLoopInit(
         }
 
         const filtered = javascript.filter([filterRule], [declaration.value]);
+        if (filtered.value.length === 0) return null;
+
         const value = filtered.value[0];
-        if (!value || !isExpression(value)) return null;
+        if (!isExpression(value)) return null;
         declarations.push({ ...declaration, value });
     }
 

@@ -319,12 +319,16 @@ function walk(childNode: ChildNode): [HtmlNode<never>] | [] {
                 const declarations = parseDeclarations(attribute.value);
                 if (declarations.every((item) => item.kind === "Property")) {
                     for (const declaration of declarations) {
-                        if (declaration.kind === "Property") {
-                            attributes.push(style_(declaration.name, declaration.value));
-                        }
+                        attributes.push(
+                            style_(declaration.name, declaration.value),
+                        );
                     }
                 } else {
-                    attributes.push({ kind: "string", key: "style", value: attribute.value });
+                    attributes.push({
+                        kind: "string",
+                        key: "style",
+                        value: attribute.value,
+                    });
                 }
                 break;
             }
