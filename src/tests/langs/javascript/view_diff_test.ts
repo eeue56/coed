@@ -69,6 +69,30 @@ export function testViewDiffHighlightsPrimitiveValueChange() {
     );
 }
 
+export function testViewDiffRendersTaggedTemplateChanges() {
+    const removed = parseProgram("const query = sql`select ${userId}`;");
+    const added = parseProgram("const query = sql`select ${accountId}`;");
+
+    const rendered = renderDiff({
+        diffs: [
+            {
+                path: "0->value->template->values->1->name",
+                removed,
+                added,
+            },
+        ],
+    });
+
+    assert.strictEqual(
+        rendered.includes('coed-view-diff-added-highlight">accountId</span>'),
+        true,
+    );
+    assert.strictEqual(
+        rendered.includes('coed-view-diff-removed-highlight">userId</span>'),
+        true,
+    );
+}
+
 export function testViewDiffHighlightsObjectPropertyMapValueChange() {
     const removed = parseProgram('const data = { "a": 1, "b": 2 };');
     const added = parseProgram('const data = { "a": 1, "b": 3 };');

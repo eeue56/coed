@@ -1180,6 +1180,30 @@ export function filterExpression(
                 errors,
             };
         }
+        case "TaggedTemplateExpression": {
+            const tag = filterExpression(expression.tag, filterRules);
+            const template = filterExpression(expression.template, filterRules);
+            const errors = [...tag.errors, ...template.errors];
+            if (
+                tag.value.length === 0 ||
+                template.value.length === 0 ||
+                !isExpression(tag.value[0]) ||
+                template.value[0].kind !== "StringLiteralExpression"
+            ) {
+                return { value: [], errors };
+            }
+
+            return {
+                value: [
+                    {
+                        ...expression,
+                        tag: tag.value[0] as typeof expression.tag,
+                        template: template.value[0],
+                    },
+                ],
+                errors,
+            };
+        }
         case "CallExpression": {
             const callee = filterExpression(expression.callee, filterRules);
             if (callee.value.length === 0) {

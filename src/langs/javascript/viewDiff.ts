@@ -100,6 +100,7 @@ const KIND_LABELS: Record<string, string> = {
     ArrayExpression: "array",
     ObjectExpression: "object",
     StringLiteralExpression: "template string",
+    TaggedTemplateExpression: "tagged template",
     FunctionCallExpression: "function call",
     ObjectPropertyExpression: "property access",
     ObjectMethodCallExpression: "method call",

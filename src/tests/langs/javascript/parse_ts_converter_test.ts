@@ -608,6 +608,21 @@ export function testTemplateInterpolationIsAnExpression() {
     );
 }
 
+export function testTsParseTaggedTemplateExpression() {
+    assert.deepStrictEqual(expectOk(parseExpression("sql`select ${userId}`")), {
+        kind: "TaggedTemplateExpression",
+        tag: { kind: "NameLookupExpression", name: "sql" },
+        template: {
+            kind: "StringLiteralExpression",
+            values: [
+                { kind: "StringExpression", value: "select " },
+                { kind: "NameLookupExpression", name: "userId" },
+                { kind: "StringExpression", value: "" },
+            ],
+        },
+    });
+}
+
 export function testTsParseBasicAddition() {
     assert.deepStrictEqual(expectOk(parse("1 + 2")), [
         {

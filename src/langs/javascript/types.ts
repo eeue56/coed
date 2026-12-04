@@ -109,6 +109,11 @@ export type StringLiteralExpression = {
     kind: "StringLiteralExpression";
     values: Expression[];
 };
+export type TaggedTemplateExpression = {
+    kind: "TaggedTemplateExpression";
+    tag: ChainableExpression;
+    template: StringLiteralExpression;
+};
 export type ArrayExpression = {
     kind: "ArrayExpression";
     elements: Expression[];
@@ -398,6 +403,7 @@ export type ChainableExpression =
     | SuperExpression
     | NewExpression
     | FunctionCallExpression
+    | TaggedTemplateExpression
     | ObjectPropertyExpression
     | ObjectMethodCallExpression
     | ArrayAccessExpression
@@ -514,6 +520,7 @@ export type Expression = (
     | NullExpression
     | BooleanExpression
     | StringLiteralExpression
+    | TaggedTemplateExpression
     | FunctionCallExpression
     | CallExpression
     | CommaExpression
@@ -918,6 +925,7 @@ export function isExpression(node: unknown): node is Expression {
         case "NullExpression":
         case "BooleanExpression":
         case "StringLiteralExpression":
+        case "TaggedTemplateExpression":
         case "FunctionCallExpression":
         case "CallExpression":
         case "CommaExpression":

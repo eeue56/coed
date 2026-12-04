@@ -64,7 +64,8 @@ function escapeScriptEndTag(value: string): string {
 function shouldTerminateTopLevelExpression(expression: Expression): boolean {
     return (
         expression.kind === "FunctionCallExpression" ||
-        expression.kind === "ObjectMethodCallExpression"
+        expression.kind === "ObjectMethodCallExpression" ||
+        expression.kind === "TaggedTemplateExpression"
     );
 }
 
@@ -565,6 +566,9 @@ function generateExpressionContent(expression: Expression, level = 0): string {
                 .join("");
 
             return `\`${values}\``;
+        }
+        case "TaggedTemplateExpression": {
+            return `${generateExpression(expression.tag, level)}${generateExpression(expression.template, level)}`;
         }
         case "CallExpression": {
             return `${generateExpression(expression.callee, level)}${expression.optional ? "?." : ""}(${expression.arguments.map((argument) => generateExpression(argument, level)).join(", ")})`;

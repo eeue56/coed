@@ -687,6 +687,19 @@ function inspectNodeMembers(
                 functions,
                 activeNodes,
             );
+        case "TaggedTemplateExpression":
+            return combinePurity(
+                "HasSideEffects",
+                combinePurity(
+                    inspectNode(node.tag, bindings, functions, activeNodes),
+                    inspectNode(
+                        node.template,
+                        bindings,
+                        functions,
+                        activeNodes,
+                    ),
+                ),
+            );
         case "EqualityExpression":
         case "InequalityExpression":
         case "LessThanExpression":

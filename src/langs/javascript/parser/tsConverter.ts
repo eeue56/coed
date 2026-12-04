@@ -33,6 +33,7 @@ import type {
     LetStatement,
     ObjectPropertyExpression,
     Program,
+    StringLiteralExpression,
     TypeAliasDeclaration,
 } from "../types.ts";
 import { isExpression } from "../types.ts";
@@ -2023,6 +2024,7 @@ function asChainable(expr: Expression): ChainableExpression {
         case "SuperExpression":
         case "NewExpression":
         case "FunctionCallExpression":
+        case "TaggedTemplateExpression":
         case "CallExpression":
         case "ObjectPropertyExpression":
         case "ObjectMethodCallExpression":
@@ -2398,6 +2400,37 @@ function convertCall(node: ts.CallExpression, ctx: Ctx): Expression {
     };
 }
 
+function convertTemplateLiteral(
+    node: ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression,
+    ctx: Ctx,
+): StringLiteralExpression {
+    if (ts.isNoSubstitutionTemplateLiteral(node)) {
+        return {
+            kind: "StringLiteralExpression",
+            values: [{ kind: "StringExpression", value: node.text }],
+        };
+    }
+
+    return {
+        kind: "StringLiteralExpression",
+        values: [
+            { kind: "StringExpression", value: node.head.text },
+            ...node.templateSpans.flatMap((span): Expression[] => {
+                const expression = convertExpression(span.expression, ctx);
+                return [
+                    expression.kind === "StringExpression"
+                        ? {
+                              kind: "ParenthesizedExpression",
+                              value: expression,
+                          }
+                        : expression,
+                    { kind: "StringExpression", value: span.literal.text },
+                ];
+            }),
+        ],
+    };
+}
+
 function convertExpression(node: ts.Expression, ctx: Ctx): Expression {
     const converted = withNodeTypeInfo(
         convertExpressionNode(node, ctx),
@@ -2455,6 +2488,14 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     }
     if (isTypeSyntaxExpression(node)) {
         return convertExpression(node.expression, ctx);
+    }
+
+    if (ts.isTaggedTemplateExpression(node)) {
+        return {
+            kind: "TaggedTemplateExpression",
+            tag: asChainable(convertExpression(node.tag, ctx)),
+            template: convertTemplateLiteral(node.template, ctx),
+        };
     }
 
     if (ts.isNumericLiteral(node))
@@ -2550,32 +2591,11 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     if (ts.isStringLiteral(node))
         return { kind: "StringExpression", value: node.text };
 
-    if (ts.isNoSubstitutionTemplateLiteral(node)) {
-        return {
-            kind: "StringLiteralExpression",
-            values: [{ kind: "StringExpression", value: node.text }],
-        };
-    }
-
-    if (ts.isTemplateExpression(node)) {
-        return {
-            kind: "StringLiteralExpression",
-            values: [
-                { kind: "StringExpression", value: node.head.text },
-                ...node.templateSpans.flatMap((span): Expression[] => {
-                    const expression = convertExpression(span.expression, ctx);
-                    return [
-                        expression.kind === "StringExpression"
-                            ? {
-                                  kind: "ParenthesizedExpression",
-                                  value: expression,
-                              }
-                            : expression,
-                        { kind: "StringExpression", value: span.literal.text },
-                    ];
-                }),
-            ],
-        };
+    if (
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isTemplateExpression(node)
+    ) {
+        return convertTemplateLiteral(node, ctx);
     }
 
     if (node.kind === ts.SyntaxKind.TrueKeyword)

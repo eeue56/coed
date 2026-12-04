@@ -530,6 +530,12 @@ let greeting = \`hello \${name}\`;
     );
 }
 
+export function testGenerateTaggedTemplateExpression() {
+    assertMatchingParsedAndGeneratedCode(
+        "const query = sql`select ${userId}`;",
+    );
+}
+
 export function testGenerateStringWithEscapedQuote() {
     assertGeneratedFromSource(
         `
