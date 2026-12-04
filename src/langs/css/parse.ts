@@ -29,6 +29,7 @@ function selectorStateChange(
 }
 
 export function parseSelector(str: string): Selector {
+    str = str.trim();
     const selectors = splitTopLevelSelectors(str);
     if (selectors.length > 1) {
         return {
@@ -88,7 +89,10 @@ export function parseSelector(str: string): Selector {
                     query: str.split(" ").slice(1).join(" "),
                 };
             }
-            case " ": {
+            case " ":
+            case "\t":
+            case "\n":
+            case "\r": {
                 const maybeSelector = selectorStateChange(buffer, state);
                 buffer = [];
                 if (maybeSelector) {
@@ -100,11 +104,11 @@ export function parseSelector(str: string): Selector {
             case ":": {
                 if (str[i + 1] === ":") {
                     const first = selectorStateChange(buffer, state);
-                    const selector = combineSelectors(gatheredSelectors, first);
-                    if (!selector) {
-                        console.error("Error parsing: '", str, "'");
-                        return { kind: "All" };
-                    }
+                    const selector = (first
+                        ? combineSelectors(gatheredSelectors, first)
+                        : combineSelectors(gatheredSelectors, null)) ?? {
+                        kind: "All",
+                    };
                     return {
                         kind: "PsuedoElement",
                         element: str.slice(i + 2),
@@ -133,10 +137,26 @@ export function parseSelector(str: string): Selector {
                     selectorStateChange(buffer, state) ??
                     (str[i - 1] === ")"
                         ? combineSelectors(gatheredSelectors, null)
-                        : null);
+                        : undefined);
                 if (!first) {
-                    console.error("Error parsing: '", str, "'");
-                    return { kind: "All" };
+                    if (gatheredSelectors.length > 0) {
+                        return {
+                            kind: "Sibling",
+                            siblings: [
+                                ...gatheredSelectors,
+                                {
+                                    kind: "Psuedo",
+                                    psuedo: str.slice(i + 1),
+                                    selector: { kind: "All" },
+                                },
+                            ],
+                        };
+                    }
+                    return {
+                        kind: "Psuedo",
+                        psuedo: str.slice(i + 1),
+                        selector: { kind: "All" },
+                    };
                 }
                 return {
                     kind: "Psuedo",

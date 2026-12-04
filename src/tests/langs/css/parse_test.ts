@@ -221,6 +221,30 @@ h1 .hello #world {
     deepStrictEqual(css.generate(actualBlocks.value), input);
 }
 
+export function testStandaloneRootPseudoParsing() {
+    const input = ` :root {
+    --surface: white;
+}`;
+    const parsed = css.parse(input);
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+
+    deepStrictEqual(parsed.value[0], {
+        kind: "Regular",
+        selector: {
+            kind: "Psuedo",
+            psuedo: "root",
+            selector: { kind: "All" },
+        },
+        body: [{ kind: "Property", name: "--surface", value: "white" }],
+    });
+    deepStrictEqual(
+        css.generate(parsed.value),
+        `:root {
+    --surface: white;
+}`,
+    );
+}
+
 export function testPsuedoParsing() {
     const input = `
 h1:hover {

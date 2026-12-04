@@ -20,15 +20,15 @@ export function selectorToString(selector: Selector): string {
             return selector.siblings.map(selectorToString).join(" ");
         }
         case "Psuedo": {
-            if (
-                selector.selector.kind === "All" &&
-                selector.psuedo.includes("(")
-            ) {
+            if (selector.selector.kind === "All") {
                 return `:${selector.psuedo}`;
             }
             return `${selectorToString(selector.selector)}:${selector.psuedo}`;
         }
         case "PsuedoElement": {
+            if (selector.selector.kind === "All") {
+                return `::${selector.element}`;
+            }
             return `${selectorToString(selector.selector)}::${selector.element}`;
         }
         case "Multiple": {
