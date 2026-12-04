@@ -2651,7 +2651,11 @@ function convertExpressionNode(node: ts.Expression, ctx: Ctx): Expression {
     if (ts.isArrayLiteralExpression(node)) {
         return {
             kind: "ArrayExpression",
-            elements: node.elements.map((e) => convertExpression(e, ctx)),
+            elements: node.elements.map((element) =>
+                ts.isOmittedExpression(element)
+                    ? { kind: "ArrayHole" }
+                    : convertExpression(element, ctx),
+            ),
         };
     }
 

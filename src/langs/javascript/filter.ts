@@ -1021,19 +1021,25 @@ export function filterExpression(
             return { value: [expression], errors: [] };
         }
         case "ArrayExpression": {
-            const elements: JsNode[] = [];
+            const elements: typeof expression.elements = [];
             const errors: FilterError<JsNode>[] = [];
+            let valid = true;
 
             for (const element of expression.elements) {
+                if (element.kind === "ArrayHole") {
+                    elements.push(element);
+                    continue;
+                }
                 const filtered = filterExpression(element, filterRules);
-                elements.push(...filtered.value);
                 errors.push(...filtered.errors);
+                if (!filtered.value.every(isExpression)) {
+                    valid = false;
+                } else {
+                    elements.push(...filtered.value);
+                }
             }
 
-            if (!elements.every(isExpression)) {
-                return { value: [], errors };
-            }
-
+            if (!valid) return { value: [], errors };
             return { value: [{ ...expression, elements }], errors };
         }
         case "ObjectExpression":

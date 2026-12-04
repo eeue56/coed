@@ -681,7 +681,7 @@ function inspectNodeMembers(
             return "HasSideEffects";
         case "ArrayExpression":
             return inspectExpressions(
-                node.elements,
+                node.elements.filter((element) => element.kind !== "ArrayHole"),
                 bindings,
                 functions,
                 activeNodes,

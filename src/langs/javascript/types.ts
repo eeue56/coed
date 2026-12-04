@@ -114,9 +114,10 @@ export type TaggedTemplateExpression = {
     tag: ChainableExpression;
     template: StringLiteralExpression;
 };
+export type ArrayHole = { kind: "ArrayHole" };
 export type ArrayExpression = {
     kind: "ArrayExpression";
-    elements: Expression[];
+    elements: (Expression | ArrayHole)[];
 };
 export type ObjectExpression = {
     kind: "ObjectExpression";

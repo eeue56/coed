@@ -70,7 +70,7 @@ Some accepted input is normalized into canonical subset nodes:
     - `undefined` (lowered to `NullExpression`)
 - Identifiers: `name`
 - Grouping: `(expression)`
-- Arrays: `[a, b, c]`
+- Arrays: `[a, b, c]`, including omitted elements (`[a,, c]`) represented as `ArrayHole` entries
 - Objects:
     - `{ key: value }`
     - `{ "key": value }`

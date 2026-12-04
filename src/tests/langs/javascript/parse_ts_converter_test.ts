@@ -26,6 +26,122 @@ function expectErr<T>(result: Result<T>): string {
     return result.error;
 }
 
+export function testSparseArraysRoundTrip() {
+    const sources = [
+        "[]",
+        "[,]",
+        "[,,]",
+        "[1, , 2]",
+        "[1,,]",
+        "[, 1,]",
+        "[[1],,]",
+        "[, [,,], { value: 1 },,]",
+        "[...[,],,]",
+    ];
+    for (const source of sources) {
+        const program = expectOk(parse(`const value = ${source};`));
+        const generated = generateProgram(program);
+        const generatedTypeScript = generateTypeScriptProgram(program);
+        const describe = (code: string): unknown => {
+            const result: unknown = runInNewContext(
+                `${code}
+                function describe(item) {
+                    if (!Array.isArray(item)) return item;
+                    return { length: item.length, entries: Object.keys(item).map(key => [key, describe(item[key])]) };
+                }
+                JSON.stringify(describe(value));`,
+            );
+            return result;
+        };
+        assert.strictEqual(
+            describe(generated),
+            describe(`const value = ${source};`),
+            source,
+        );
+        assert.strictEqual(
+            describe(generatedTypeScript),
+            describe(generated),
+            source,
+        );
+        assert.deepStrictEqual(expectOk(parse(generated)), program, source);
+        assert.deepStrictEqual(
+            expectOk(parse(generatedTypeScript)),
+            program,
+            source,
+        );
+    }
+
+    const expression = expectOk(parseExpression("[, 1,,]"));
+    assert.deepStrictEqual(expression, {
+        kind: "ArrayExpression",
+        elements: [
+            { kind: "ArrayHole" },
+            { kind: "NumberExpression", value: 1 },
+            { kind: "ArrayHole" },
+        ],
+    });
+}
+
+export function testSparseArrayAssignmentAndTypedInitializer() {
+    const source = `
+        let first = 0, last = 0;
+        [first,, last] = [1, 2, 3];
+        first + last;
+    `;
+    const program = expectOk(parse(source));
+    const generated = generateProgram(program);
+    assert.strictEqual(runInNewContext(generated), runInNewContext(source));
+    assert.deepStrictEqual(expectOk(parse(generated)), program);
+
+    const typed = expectOk(
+        javascript.parseTypeScript(
+            "const values: number[] = [1,, 3,,];",
+            "sparse.ts",
+        ),
+    );
+    const generatedTypeScript = generateTypeScriptProgram(typed);
+    assert.match(generatedTypeScript, /: number\[\]/);
+    assert.deepStrictEqual(
+        expectOk(javascript.parseTypeScript(generatedTypeScript, "sparse.ts")),
+        typed,
+    );
+    const generatedJavaScript = generateProgram(typed);
+    assert.strictEqual(
+        runInNewContext(
+            `${generatedJavaScript}\nJSON.stringify([values.length, Object.keys(values)]);`,
+        ),
+        JSON.stringify([4, ["0", "2"]]),
+    );
+}
+
+export function testSparseArraysAreFilteredAndInspected() {
+    const program = expectOk(parse("const values = [, effect(),, 2,,];"));
+    assert.strictEqual(javascript.checkPurity(program), "HasSideEffects");
+    const unchanged = javascript.filter([], program);
+    assert.deepStrictEqual(unchanged.value, program);
+    assert.deepStrictEqual(unchanged.errors, []);
+
+    const filtered = javascript.filter(
+        [
+            {
+                shouldKeep: (node) => node.kind !== "FunctionCallExpression",
+                reason: "No calls",
+            },
+        ],
+        program,
+    );
+    assert.strictEqual(filtered.errors.length, 1);
+    assert.strictEqual(javascript.checkPurity(filtered.value), "Pure");
+    const generated = generateProgram(filtered.value);
+    assert.strictEqual(
+        runInNewContext(
+            `${generated}\nJSON.stringify([values.length, Object.keys(values)]);`,
+        ),
+        JSON.stringify([4, ["2"]]),
+    );
+    assert.deepStrictEqual(expectOk(parse(generated)), filtered.value);
+}
+
 export function testStandaloneBlocksPreserveScopeAndControlFlow() {
     const source = `
         let value = 1;

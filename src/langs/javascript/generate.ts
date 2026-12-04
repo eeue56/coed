@@ -357,18 +357,23 @@ function generateExpressionContent(expression: Expression, level = 0): string {
             }
 
             const generatedElements = expression.elements.map((element) =>
-                generateExpression(element, level + 1),
+                element.kind === "ArrayHole"
+                    ? ""
+                    : generateExpression(element, level + 1),
             );
+            const lastElement =
+                expression.elements[expression.elements.length - 1];
+            const trailingComma = lastElement.kind === "ArrayHole" ? "," : "";
 
             if (!shouldMultilineArray(expression)) {
-                return `[${generatedElements.join(", ")}]`;
+                return `[${generatedElements.join(", ")}${trailingComma}]`;
             }
 
             const lines = generatedElements.map((value) =>
                 formatMultilineValueAtLevel(value, level + 1, ""),
             );
 
-            return `[\n${lines.join(",\n")}\n${indent(level, "]")}`;
+            return `[\n${lines.join(",\n")}${trailingComma}\n${indent(level, "]")}`;
         }
         case "ObjectExpression": {
             const properties = Object.entries(expression.properties).map(
