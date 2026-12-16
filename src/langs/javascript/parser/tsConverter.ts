@@ -1657,7 +1657,7 @@ function convertSwitch(node: ts.SwitchStatement, ctx: Ctx): Ast[] {
         const last =
             statements.length > 0
                 ? statements[statements.length - 1]
-                : undefined;
+                : null;
         const body =
             last && ts.isBreakStatement(last) && !last.label
                 ? statements.slice(0, -1)
@@ -1857,6 +1857,7 @@ function convertExportedDestructuringVariableStatement(
     );
     const firstDeclaration = converted.length > 0 ? converted[0] : undefined;
     if (!firstDeclaration) return [];
+    const remainingDeclarations = converted.slice(1);
 
     return [
         withNodeTypeInfo(
@@ -1864,7 +1865,7 @@ function convertExportedDestructuringVariableStatement(
             statement,
             ctx,
         ),
-        ...converted.slice(1),
+        ...remainingDeclarations,
     ];
 }
 
