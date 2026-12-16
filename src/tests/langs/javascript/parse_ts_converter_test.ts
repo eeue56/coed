@@ -197,9 +197,7 @@ export function testLabeledStatementsPreserveControlFlow() {
     const program = expectOk(parse(source));
     assert.strictEqual(program[1].kind, "LabeledStatement");
     assert.strictEqual(program[3].kind, "LabeledStatement");
-    if (program[3].kind === "LabeledStatement") {
-        assert.strictEqual(program[3].body[0].kind, "BlockStatement");
-    }
+    assert.strictEqual(program[3].body[0].kind, "BlockStatement");
     assert.strictEqual(program[4].kind, "LabeledStatement");
     const generated = generateProgram(program);
     assert.strictEqual(runInNewContext(generated), runInNewContext(source));
@@ -1328,16 +1326,10 @@ export function testDestructuringAssignmentsRoundTrip() {
         parseExpression("[first, ...rest] = values"),
     );
     assert.strictEqual(arrayAssignment.kind, "AssignmentExpression");
-    if (arrayAssignment.kind !== "AssignmentExpression") {
-        throw new Error("Expected an assignment expression");
-    }
     assert.strictEqual(arrayAssignment.target.kind, "ForArrayPattern");
 
     const objectAssignment = expectOk(parseExpression("({ value } = source)"));
     assert.strictEqual(objectAssignment.kind, "AssignmentExpression");
-    if (objectAssignment.kind !== "AssignmentExpression") {
-        throw new Error("Expected an assignment expression");
-    }
     assert.strictEqual(objectAssignment.target.kind, "ForObjectPattern");
 
     const effectfulTarget = expectOk(
