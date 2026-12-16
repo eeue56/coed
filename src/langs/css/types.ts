@@ -3,7 +3,13 @@ export type Selector =
     | { kind: "Tag"; tag: string }
     | { kind: "Child"; parent: Selector; child: Selector }
     | { kind: "Sibling"; siblings: Selector[] }
-    | { kind: "Psuedo"; selector: Selector; psuedo: string }
+    | { kind: "Compound"; selectors: Selector[] }
+    | {
+          kind: "Psuedo";
+          selector: Selector;
+          psuedo: string;
+          explicitUniversal?: boolean;
+      }
     | { kind: "PsuedoElement"; selector: Selector; element: string }
     | { kind: "Multiple"; selectors: Selector[] }
     | { kind: "Id"; id: string }
@@ -29,6 +35,14 @@ export type CssBlock =
           kind: "MediaQuery";
           selector: { kind: "Media"; query: string };
           body: CssBlock[];
+      }
+    | {
+          kind: "Import";
+          value: string;
+      }
+    | {
+          kind: "FontFace";
+          body: Declaration[];
       };
 
 export type ExtractedTagsAndClasses = {
@@ -41,7 +55,9 @@ export type CssNode = CssBlock | Declaration;
 export function isCssBlock(node: CssNode): node is CssBlock {
     return (
         (node as CssBlock).kind === "Regular" ||
-        (node as CssBlock).kind === "MediaQuery"
+        (node as CssBlock).kind === "MediaQuery" ||
+        (node as CssBlock).kind === "Import" ||
+        (node as CssBlock).kind === "FontFace"
     );
 }
 

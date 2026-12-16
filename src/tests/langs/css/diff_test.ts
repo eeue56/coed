@@ -45,6 +45,17 @@ export function testDiffNoChangesReturnsNoDiffs() {
     });
 }
 
+export function testDiffCompoundSelectors() {
+    const left = parseCss("body.takeover { color: red; }");
+    const same = parseCss("body.takeover { color: red; }");
+    const changed = parseCss("body.other { color: red; }");
+
+    deepStrictEqual(css.diff(left, same), { diffs: [] });
+    deepStrictEqual(css.diff(left, changed), {
+        diffs: [{ added: [changed[0]], removed: [left[0]], path: "0" }],
+    });
+}
+
 export function testDiffPropertyValueChange() {
     const left = parseCss(`
 .hello {

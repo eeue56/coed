@@ -160,6 +160,50 @@ export function testFilterExpressionReturnsNullWhenRootFailsPredicate() {
     assert.strictEqual(actual, null);
 }
 
+export function testCallArgumentErrorsSurviveLaterRejectedArguments() {
+    const replaceOne: FilterRule<JsNode> = {
+        shouldKeep: (node) =>
+            node.kind !== "NumberExpression" || node.value !== 1,
+        replacer: () => three,
+        reason: "Replace one",
+    };
+
+    for (const source of ["obj.method(1, 2)", "fn(1, 2)", "get(1).method(2)"]) {
+        const result = filterExpressionWithResults(parseFromCode(source), [
+            replaceOne,
+            isNotTwoNumber,
+        ]);
+        assert.deepStrictEqual(result.value, [], source);
+        assert.deepStrictEqual(
+            result.errors.map((error) => [error.context, error.message]),
+            [
+                [one, "Replace one"],
+                [two, "No number 2s are allowed"],
+            ],
+            source,
+        );
+    }
+}
+
+export function testMethodCallRetainsErrorsFromReplacedArguments() {
+    const replaceOne: FilterRule<JsNode> = {
+        shouldKeep: (node) =>
+            node.kind !== "NumberExpression" || node.value !== 1,
+        replacer: () => three,
+        reason: "Replace one",
+    };
+    const result = filterExpressionWithResults(
+        parseFromCode("obj.method(1, 1)"),
+        [replaceOne],
+    );
+
+    assert.deepStrictEqual(result.value, [parseFromCode("obj.method(3, 3)")]);
+    assert.deepStrictEqual(result.errors, [
+        { context: one, message: "Replace one" },
+        { context: one, message: "Replace one" },
+    ]);
+}
+
 export function testFilterExpressionKeepsLeafExpressionsWhenPredicateAlwaysTrue() {
     const cases: Expression[] = [
         { kind: "NumberExpression", value: 42 },

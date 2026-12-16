@@ -1273,7 +1273,10 @@ export function filterExpression(
                     filtered.value.length === 0 ||
                     !isExpression(filtered.value[0])
                 ) {
-                    return { value: [], errors: [...filtered.errors] };
+                    return {
+                        value: [],
+                        errors: [...errors, ...filtered.errors],
+                    };
                 }
                 args.push(filtered.value[0]);
                 errors.push(...filtered.errors);
@@ -1314,6 +1317,7 @@ export function filterExpression(
             }
 
             const args = [];
+            const errors = [...object.errors, ...method.errors];
 
             for (const arg of expression.arguments) {
                 const filtered = filterExpression(arg, filterRules);
@@ -1321,9 +1325,13 @@ export function filterExpression(
                     filtered.value.length === 0 ||
                     !isExpression(filtered.value[0])
                 ) {
-                    return { value: [], errors: [...filtered.errors] };
+                    return {
+                        value: [],
+                        errors: [...errors, ...filtered.errors],
+                    };
                 }
                 args.push(filtered.value[0]);
+                errors.push(...filtered.errors);
             }
 
             return {
@@ -1335,7 +1343,7 @@ export function filterExpression(
                         arguments: args,
                     },
                 ],
-                errors: [...object.errors, ...method.errors],
+                errors,
             };
         }
         case "ArrayAccessExpression": {

@@ -99,6 +99,15 @@ function isSameSelector(left: Selector, right: Selector): boolean {
 
             return true;
         }
+        case "Compound": {
+            assumeKindSelector(right, left.kind);
+            return (
+                left.selectors.length === right.selectors.length &&
+                left.selectors.every((selector, index) =>
+                    isSameSelector(selector, right.selectors[index]),
+                )
+            );
+        }
         case "Id": {
             assumeKindSelector(right, left.kind);
             return left.id === right.id;
@@ -253,16 +262,16 @@ function getBlockDiffPaths(
     right: CssBlock,
     path: string,
 ): string[] {
-    if (
-        left.kind !== right.kind ||
-        !isSameSelector(left.selector, right.selector)
-    ) {
+    if (left.kind !== right.kind) {
         return [path];
     }
 
     switch (left.kind) {
         case "Regular": {
             const rightRegular = right as typeof left;
+            if (!isSameSelector(left.selector, rightRegular.selector)) {
+                return [path];
+            }
             const propertyOnlyDiffPaths = getPropertyOnlyDiffPaths(
                 left.body,
                 rightRegular.body,
@@ -297,6 +306,9 @@ function getBlockDiffPaths(
         }
         case "MediaQuery": {
             const rightMedia = right as typeof left;
+            if (!isSameSelector(left.selector, rightMedia.selector)) {
+                return [path];
+            }
             const sharedLength = Math.min(
                 left.body.length,
                 rightMedia.body.length,
@@ -318,6 +330,40 @@ function getBlockDiffPaths(
                 paths.push(appendPath(path, String(sharedLength)));
             }
 
+            return paths;
+        }
+        case "Import": {
+            const rightImport = right as typeof left;
+            return left.value === rightImport.value ? [] : [path];
+        }
+        case "FontFace": {
+            const rightFontFace = right as typeof left;
+            const propertyOnlyDiffPaths = getPropertyOnlyDiffPaths(
+                left.body,
+                rightFontFace.body,
+                path,
+            );
+            if (propertyOnlyDiffPaths !== null) {
+                return propertyOnlyDiffPaths;
+            }
+
+            const sharedLength = Math.min(
+                left.body.length,
+                rightFontFace.body.length,
+            );
+            const paths: string[] = [];
+            for (let i = 0; i < sharedLength; i++) {
+                paths.push(
+                    ...getDeclarationDiffPaths(
+                        left.body[i],
+                        rightFontFace.body[i],
+                        appendPath(path, String(i)),
+                    ),
+                );
+            }
+            if (left.body.length !== rightFontFace.body.length) {
+                paths.push(appendPath(path, String(sharedLength)));
+            }
             return paths;
         }
     }

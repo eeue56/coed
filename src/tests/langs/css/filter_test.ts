@@ -42,6 +42,36 @@ export function testTagFiltering() {
     deepStrictEqual(actualBlocks, output);
 }
 
+export function testFilteringImportAndFontFaceBlocks() {
+    const parsed = css.parse(
+        `@import url("fonts.css"); @font-face { font-family: Example; } p { color: red; }`,
+    );
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+
+    const filtered = css.filter(
+        [
+            {
+                shouldKeep: (block) =>
+                    block.kind !== "Import" && block.kind !== "FontFace",
+                reason: "Removing font declarations",
+            },
+        ],
+        parsed.value,
+    );
+
+    deepStrictEqual(filtered.value, [
+        {
+            kind: "Regular",
+            selector: { kind: "Tag", tag: "p" },
+            body: [{ kind: "Property", name: "color", value: "red" }],
+        },
+    ]);
+    deepStrictEqual(
+        filtered.errors.map((error) => error.message),
+        ["Removing font declarations", "Removing font declarations"],
+    );
+}
+
 export function testClassFiltering() {
     const input: CssBlock = {
         kind: "Regular",

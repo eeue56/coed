@@ -6,7 +6,8 @@ import type {
     Selector,
 } from "./types.ts";
 
-type SelectorState = "Ready" | "ReadingClass" | "ReadingTag" | "ReadingId";
+type SelectorState =
+    "Ready" | "ReadingClass" | "ReadingTag" | "ReadingId" | "ReadingAll";
 
 function selectorStateChange(
     buffer: string[],
@@ -25,6 +26,9 @@ function selectorStateChange(
         case "ReadingId": {
             return { kind: "Id", id: buffer.join("") };
         }
+        case "ReadingAll": {
+            return { kind: "All" };
+        }
     }
 }
 
@@ -42,30 +46,45 @@ export function parseSelector(str: string): Selector {
     let buffer: string[] = [];
 
     const gatheredSelectors: Selector[] = [];
+    let compound: Selector[] = [];
+
+    function currentSelector(): Selector | null {
+        const current = selectorStateChange(buffer, state);
+        const selectors = current ? [...compound, current] : compound;
+        if (selectors.length === 0) return null;
+        if (selectors.length === 1) return selectors[0];
+        return { kind: "Compound", selectors };
+    }
+
+    function startComponent(nextState: SelectorState): void {
+        const current = selectorStateChange(buffer, state);
+        if (current) compound.push(current);
+        buffer = [];
+        state = nextState;
+    }
 
     for (let i = 0; i < str.length; i++) {
         const char = str[i];
 
         switch (char) {
             case "*": {
-                return { kind: "All" };
+                state = "ReadingAll";
+                break;
             }
             case ".": {
-                state = "ReadingClass";
+                startComponent("ReadingClass");
                 break;
             }
             case "#": {
-                state = "ReadingId";
+                startComponent("ReadingId");
                 break;
             }
             case ">": {
                 const child = parseSelector(str.slice(i + 1, str.length));
-
-                let parent = selectorStateChange(buffer, state);
-
-                if (!parent && gatheredSelectors.length === 1) {
-                    parent = gatheredSelectors[0];
-                }
+                const parent = combineSelectors(
+                    gatheredSelectors,
+                    currentSelector(),
+                );
 
                 if (!parent) {
                     console.error("Error parsing: '", str, "'");
@@ -74,8 +93,9 @@ export function parseSelector(str: string): Selector {
                 return { kind: "Child", parent: parent, child: child };
             }
             case ",": {
-                const first = selectorStateChange(buffer, state);
+                const first = currentSelector();
                 buffer = [];
+                compound = [];
 
                 if (first) {
                     gatheredSelectors.push(first);
@@ -93,8 +113,9 @@ export function parseSelector(str: string): Selector {
             case "\t":
             case "\n":
             case "\r": {
-                const maybeSelector = selectorStateChange(buffer, state);
+                const maybeSelector = currentSelector();
                 buffer = [];
+                compound = [];
                 if (maybeSelector) {
                     gatheredSelectors.push(maybeSelector);
                 }
@@ -103,7 +124,7 @@ export function parseSelector(str: string): Selector {
             }
             case ":": {
                 if (str[i + 1] === ":") {
-                    const first = selectorStateChange(buffer, state);
+                    const first = currentSelector();
                     const selector = (first
                         ? combineSelectors(gatheredSelectors, first)
                         : combineSelectors(gatheredSelectors, null)) ?? {
@@ -118,7 +139,7 @@ export function parseSelector(str: string): Selector {
 
                 const closingParenthesis = findPseudoFunctionEnd(str, i);
                 if (closingParenthesis !== -1) {
-                    const first = selectorStateChange(buffer, state) ??
+                    const first = currentSelector() ??
                         (str[i - 1] === ")"
                             ? gatheredSelectors.pop()
                             : undefined) ?? { kind: "All" };
@@ -126,15 +147,19 @@ export function parseSelector(str: string): Selector {
                         kind: "Psuedo",
                         psuedo: str.slice(i + 1, closingParenthesis + 1),
                         selector: first,
+                        ...(state === "ReadingAll" && compound.length === 0
+                            ? { explicitUniversal: true }
+                            : {}),
                     });
                     buffer = [];
+                    compound = [];
                     state = "Ready";
                     i = closingParenthesis;
                     break;
                 }
 
                 const first =
-                    selectorStateChange(buffer, state) ??
+                    currentSelector() ??
                     (str[i - 1] === ")"
                         ? combineSelectors(gatheredSelectors, null)
                         : undefined);
@@ -162,6 +187,9 @@ export function parseSelector(str: string): Selector {
                     kind: "Psuedo",
                     psuedo: str.slice(i + 1),
                     selector: first,
+                    ...(state === "ReadingAll" && compound.length === 0
+                        ? { explicitUniversal: true }
+                        : {}),
                 };
             }
             default: {
@@ -176,7 +204,7 @@ export function parseSelector(str: string): Selector {
         }
     }
 
-    const maybeSelector = selectorStateChange(buffer, state);
+    const maybeSelector = currentSelector();
 
     if (maybeSelector) {
         gatheredSelectors.push(maybeSelector);
@@ -321,6 +349,10 @@ export function parseDeclarations(str: string): Declaration[] {
 
 type CssParserState = "ReadingSelector" | "ReadingBody";
 
+function stripLeadingCssComments(value: string): string {
+    return value.replace(/^(?:\s|\/\*[\s\S]*?\*\/)*/, "").trim();
+}
+
 /** parse css blocks from a string, failing gracefully */
 export function parseCssBlocks(css: string): Result<CssBlock[]> {
     let state: CssParserState = "ReadingSelector";
@@ -385,24 +417,33 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
             }
             case "}": {
                 if (bracketDepth === 0) {
-                    const maybeSelector = parseSelector(selector || "");
-
-                    if (maybeSelector.kind === "Media") {
-                        const body = parseCssBlocks(buffer.join("").trim());
-
-                        if (body.kind === "Ok") {
-                            blocks.push({
-                                kind: "MediaQuery",
-                                selector: maybeSelector,
-                                body: body.value,
-                            });
-                        }
-                    } else {
+                    if (
+                        stripLeadingCssComments(selector ?? "") === "@font-face"
+                    ) {
                         blocks.push({
-                            kind: "Regular",
-                            selector: maybeSelector,
+                            kind: "FontFace",
                             body: parseDeclarations(buffer.join("").trim()),
                         });
+                    } else {
+                        const maybeSelector = parseSelector(selector || "");
+
+                        if (maybeSelector.kind === "Media") {
+                            const body = parseCssBlocks(buffer.join("").trim());
+
+                            if (body.kind === "Ok") {
+                                blocks.push({
+                                    kind: "MediaQuery",
+                                    selector: maybeSelector,
+                                    body: body.value,
+                                });
+                            }
+                        } else {
+                            blocks.push({
+                                kind: "Regular",
+                                selector: maybeSelector,
+                                body: parseDeclarations(buffer.join("").trim()),
+                            });
+                        }
                     }
                     selector = null;
                     buffer = [];
@@ -410,6 +451,21 @@ export function parseCssBlocks(css: string): Result<CssBlock[]> {
                 } else {
                     buffer.push(char);
                     bracketDepth--;
+                }
+                break;
+            }
+            case ";": {
+                if (state === "ReadingSelector") {
+                    const statement = stripLeadingCssComments(buffer.join(""));
+                    if (/^@import(?:\s|$)/.test(statement)) {
+                        blocks.push({
+                            kind: "Import",
+                            value: statement.slice("@import".length).trim(),
+                        });
+                    }
+                    buffer = [];
+                } else {
+                    buffer.push(char);
                 }
                 break;
             }
@@ -470,7 +526,8 @@ export function selectorToTagsAndClasses(
         case "PsuedoElement": {
             return selectorToTagsAndClasses(selector.selector);
         }
-        case "Multiple": {
+        case "Multiple":
+        case "Compound": {
             const result: ExtractedTagsAndClasses = {
                 tags: [],
                 classes: [],
@@ -499,6 +556,10 @@ function cssBlockToTagsAndClasses(block: CssBlock): ExtractedTagsAndClasses {
     switch (block.kind) {
         case "Regular": {
             return selectorToTagsAndClasses(block.selector);
+        }
+        case "Import":
+        case "FontFace": {
+            return { tags: [], classes: [] };
         }
         case "MediaQuery": {
             const result: ExtractedTagsAndClasses = {

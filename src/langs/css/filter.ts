@@ -98,6 +98,25 @@ function filterCssDeclarationsInCssBlock(
     tree: CssBlock,
 ): FilterResult<CssBlock, CssNode> {
     switch (tree.kind) {
+        case "FontFace": {
+            const body: Declaration[] = [];
+            const errors: FilterError<CssNode>[] = [];
+
+            for (const rule of tree.body) {
+                const result = shouldKeepDeclaration(rule, filterRules);
+
+                body.push(...result.value);
+                errors.push(...result.errors);
+            }
+
+            return {
+                value: { kind: "FontFace", body },
+                errors,
+            };
+        }
+        case "Import": {
+            return { value: tree, errors: [] };
+        }
         case "Regular": {
             const body: Declaration[] = [];
             const errors: FilterError<CssNode>[] = [];

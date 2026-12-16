@@ -19,9 +19,12 @@ export function selectorToString(selector: Selector): string {
         case "Sibling": {
             return selector.siblings.map(selectorToString).join(" ");
         }
+        case "Compound": {
+            return selector.selectors.map(selectorToString).join("");
+        }
         case "Psuedo": {
             if (selector.selector.kind === "All") {
-                return `:${selector.psuedo}`;
+                return `${selector.explicitUniversal ? "*" : ""}:${selector.psuedo}`;
             }
             return `${selectorToString(selector.selector)}:${selector.psuedo}`;
         }
@@ -81,6 +84,13 @@ function cssBlockToString(block: CssBlock): string {
             return `${query} {
 ${inner.trimEnd()}
 }`;
+        }
+        case "Import": {
+            return `@import ${block.value};`;
+        }
+        case "FontFace": {
+            const rules = indent(declarationsToString(block.body));
+            return `@font-face {\n${rules}\n}`;
         }
         case "Regular": {
             const rules = indent(declarationsToString(block.body));

@@ -339,6 +339,55 @@ const isHarmfulExpression: FilterRule<JsNode> = {
     reason: "Remove harmful expressions",
 };
 
+export function testFilterReportsErrorsInsideMethodCallCallbacks() {
+    const sources = [
+        `button.addEventListener("click", function () { fetch("/api"); window.open(url); safe(); });`,
+        `promise.then(() => { fetch("/api"); window.open(url); safe(); });`,
+        `$.ajax({ success: function () { fetch("/api"); window.open(url); safe(); } });`,
+        `outer.method(inner.method(() => { fetch("/api"); window.open(url); safe(); }));`,
+    ];
+    const noEval: FilterRule<JsNode> = {
+        shouldKeep: (node) =>
+            node.kind !== "FunctionCallExpression" ||
+            node.functionName !== "eval",
+        reason: "Remove eval",
+    };
+
+    for (const source of sources) {
+        const program = expectOk(javascript.parse(source));
+        const result = javascript.filter(
+            [isHarmfulExpression, noEval],
+            program,
+        );
+        assert.deepStrictEqual(
+            result.errors.map((error) => error.context.kind),
+            ["FunctionCallExpression", "ObjectMethodCallExpression"],
+            source,
+        );
+        assert.ok(
+            result.errors.every(
+                (error) => error.message === isHarmfulExpression.reason,
+            ),
+        );
+        const output = javascript.generate(result.value);
+        assert.ok(output.includes("safe()"), source);
+        assert.ok(!output.includes("fetch("), source);
+        assert.ok(!output.includes("window.open("), source);
+    }
+
+    const result = javascript.filter(
+        [noEval],
+        expectOk(
+            javascript.parse(`promise.then(() => { eval(code); safe(); });`),
+        ),
+    );
+    assert.deepStrictEqual(
+        result.errors.map((error) => error.message),
+        ["Remove eval"],
+    );
+    assert.ok(javascript.generate(result.value).includes("safe()"));
+}
+
 function assertSanitizedCode(input: string, expected: string): void {
     const result = javascript.parse(input);
     const program = expectOk<Program>(result);

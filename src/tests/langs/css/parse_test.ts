@@ -1,5 +1,6 @@
 import { deepStrictEqual } from "assert";
 import { css } from "../../../langs/css/index.ts";
+import { selectorToTagsAndClasses } from "../../../langs/css/parse.ts";
 import type { CssBlock } from "../../../langs/css/types.ts";
 import type { Result } from "../../../langs/types.ts";
 
@@ -17,6 +18,37 @@ export function testDeclarationsPreserveSemicolonsInStringsAndFunctions() {
             },
             { kind: "Property", name: "content", value: '"a;{b}"' },
         ],
+    );
+}
+
+export function testImportAndFontFaceParsing() {
+    const parsed = css.parse(
+        `/* remote fonts */\n@import url("fonts.css");\n/* font declaration */\n@font-face { font-family: Example; src: url("example.woff2"); }\np { color: red; }`,
+    );
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+
+    deepStrictEqual(parsed.value, [
+        { kind: "Import", value: 'url("fonts.css")' },
+        {
+            kind: "FontFace",
+            body: [
+                { kind: "Property", name: "font-family", value: "Example" },
+                {
+                    kind: "Property",
+                    name: "src",
+                    value: 'url("example.woff2")',
+                },
+            ],
+        },
+        {
+            kind: "Regular",
+            selector: { kind: "Tag", tag: "p" },
+            body: [{ kind: "Property", name: "color", value: "red" }],
+        },
+    ]);
+    deepStrictEqual(
+        css.generate(parsed.value),
+        `@import url("fonts.css");\n\n@font-face {\n    font-family: Example;\n    src: url("example.woff2");\n}\n\np {\n    color: red;\n}`,
     );
 }
 
@@ -181,6 +213,92 @@ h1 > .hello > #world {
 
     deepStrictEqual(actualBlocks, output);
     deepStrictEqual(css.generate(actualBlocks.value), input);
+}
+
+export function testScopedSelectorWithChildCombinator() {
+    const selector =
+        ".mm-timeline-dialog--left.svelte-3b9tem .mm-timeline-dialog__connector:where(.svelte-3b9tem)>svg:where(.svelte-3b9tem)";
+    const parsed = css.parse(`${selector} { fill: currentColor; }`);
+    if (parsed.kind === "Err") throw new Error(parsed.error);
+
+    deepStrictEqual(parsed.value[0], {
+        kind: "Regular",
+        selector: {
+            kind: "Child",
+            parent: {
+                kind: "Sibling",
+                siblings: [
+                    {
+                        kind: "Compound",
+                        selectors: [
+                            {
+                                kind: "Class",
+                                class: "mm-timeline-dialog--left",
+                            },
+                            { kind: "Class", class: "svelte-3b9tem" },
+                        ],
+                    },
+                    {
+                        kind: "Psuedo",
+                        psuedo: "where(.svelte-3b9tem)",
+                        selector: {
+                            kind: "Class",
+                            class: "mm-timeline-dialog__connector",
+                        },
+                    },
+                ],
+            },
+            child: {
+                kind: "Psuedo",
+                psuedo: "where(.svelte-3b9tem)",
+                selector: { kind: "Tag", tag: "svg" },
+            },
+        },
+        body: [{ kind: "Property", name: "fill", value: "currentColor" }],
+    });
+}
+
+export function testDescendantAndUniversalChildSelectors() {
+    const cases = [
+        {
+            source: ".modal-content .text_container > p",
+            generated: ".modal-content .text_container > p",
+            extracted: {
+                tags: ["p"],
+                classes: ["modal-content", "text_container"],
+            },
+        },
+        {
+            source: "body.takeover-in-screen .hyperion-css-gqkfgp >*:not(.takeover-parent)",
+            generated:
+                "body.takeover-in-screen .hyperion-css-gqkfgp > *:not(.takeover-parent)",
+            extracted: {
+                tags: ["body"],
+                classes: ["takeover-in-screen", "hyperion-css-gqkfgp"],
+            },
+        },
+        {
+            source: "mm-accordion-wrapper .mm-accordion #bits-1 > div:not(:last-of-type)",
+            generated:
+                "mm-accordion-wrapper .mm-accordion #bits-1 > div:not(:last-of-type)",
+            extracted: {
+                tags: ["mm-accordion-wrapper", "div"],
+                classes: ["mm-accordion"],
+            },
+        },
+    ];
+
+    for (const { source, generated, extracted } of cases) {
+        const parsed = css.parse(`${source} { color: red; }`);
+        if (parsed.kind === "Err") throw new Error(parsed.error);
+        const block = parsed.value[0];
+        if (block.kind !== "Regular") throw new Error("Expected regular rule");
+        deepStrictEqual(selectorToTagsAndClasses(block.selector), extracted);
+        deepStrictEqual(
+            css.generate(parsed.value),
+            `${generated} {\n    color: red;\n}`,
+        );
+    }
 }
 
 export function testSiblingParsing() {

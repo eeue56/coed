@@ -52,6 +52,12 @@ function describeCssBlock(block: CssBlock | null): string {
     if (block.kind === "MediaQuery") {
         return `@media ${block.selector.query}`;
     }
+    if (block.kind === "Import") {
+        return `@import ${block.value}`;
+    }
+    if (block.kind === "FontFace") {
+        return "@font-face";
+    }
 
     return selectorToString(block.selector);
 }
@@ -195,7 +201,10 @@ function getPropertyDeclarations(
     block: CssBlock | null,
     property: string,
 ): Declaration[] {
-    if (block === null || block.kind !== "Regular") {
+    if (
+        block === null ||
+        (block.kind !== "Regular" && block.kind !== "FontFace")
+    ) {
         return [];
     }
 
@@ -274,6 +283,14 @@ function isSameBlockBody(left: CssBlock, right: CssBlock): boolean {
         return isSameMediaBody(left.body, right.body);
     }
 
+    if (left.kind === "FontFace" && right.kind === "FontFace") {
+        return isSameRegularBody(left.body, right.body);
+    }
+
+    if (left.kind === "Import" && right.kind === "Import") {
+        return left.value === right.value;
+    }
+
     return false;
 }
 
@@ -309,7 +326,7 @@ function getHighlight(
         ) {
             return {
                 mode: "property",
-                snippet: selectorToString(targetBlock.selector),
+                snippet: describeCssBlock(targetBlock),
             };
         }
 
